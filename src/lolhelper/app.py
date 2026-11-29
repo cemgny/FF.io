@@ -36,6 +36,8 @@ from .minimap.worker import VisionWorker
 from .objective_tiles import ICON_URLS as OBJECTIVE_ICON_URLS
 from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, tile_size, tiles_origin
 from .lane.controller import LaneController
+from .dragger import TICK_MS as DRAG_TICK_MS
+from .dragger import ShiftDrag, panel_target, tiles_group_target
 from .lane.dots import LaneDots
 from .lane.hud import LaneHud
 from .build.controller import BuildController
@@ -194,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         ours = fg != 0 and winutil.window_pid(fg) == os.getpid()  # e.g. the rune page list we opened
         champ.on_focus(bool(client) and (fg == client or ours))
     objectives_timer = QTimer()
+    drag_timer = QTimer()
 
     def quit_app() -> None:
         safe_shutdown(
@@ -202,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
             minimap_timer.stop,
             champ_focus_timer.stop,
             objectives_timer.stop,
+            drag_timer.stop,
             poller.stop,
             vision.stop,
             lcu_worker.stop,
@@ -299,12 +303,23 @@ def main(argv: list[str] | None = None) -> int:
         persist()
         overlay.show_alert(toggle_alert("BUILD PANEL", on), TOGGLE_FEEDBACK_MS)
 
+    lane_hud, lane_dots = LaneHud(), LaneDots()
     lane = LaneController(
-        settings, LaneHud(), static, profile_loader=lane_profile,
+        settings, lane_hud, static, profile_loader=lane_profile,
         jungler_view=minimap.jungler_view,
         show_alert=lambda alert: overlay.show_alert(alert, settings.alert_duration_ms),
         play_sound=lambda alert: sound.play(alert, settings.sound_enabled, settings.sound_volume),
-        dots=LaneDots(),
+        dots=lane_dots,
+    )
+
+    # Shift + left-drag moves the overlays in game (the game keeps plain clicks, so this reads the OS state)
+    def drag_client():
+        return lol_client_rect() or screen_rect()
+
+    shift_drag = ShiftDrag(
+        [tiles_group_target(settings, tiles_window, [lane_dots, lane_hud], drag_client, persist),
+         panel_target(settings, build_panel, drag_client, persist)],
+        winutil.drag_input,
     )
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
@@ -367,6 +382,8 @@ def main(argv: list[str] | None = None) -> int:
     champ_focus_timer.start(400)
     objectives_timer.timeout.connect(tick_objectives)
     objectives_timer.start(OBJECTIVES_TICK_MS)
+    drag_timer.timeout.connect(shift_drag.tick)
+    drag_timer.start(DRAG_TICK_MS)
 
     poller.start()
     vision.start()

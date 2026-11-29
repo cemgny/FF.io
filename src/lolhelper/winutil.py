@@ -147,3 +147,20 @@ def register_hotkey(id: int, mods: int, vk: int) -> bool:
 
 def unregister_hotkey(id: int) -> None:
     _user32.UnregisterHotKey(None, id)
+
+
+VK_SHIFT, VK_LBUTTON, VK_RBUTTON = 0x10, 0x01, 0x02
+SM_SWAPBUTTON = 23
+_user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+_user32.GetAsyncKeyState.restype = ctypes.c_short
+_user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+
+
+def drag_input() -> tuple[bool, bool, tuple[int, int]]:
+    """(Shift held, primary mouse button held, cursor position): read-only OS state, nothing is sent anywhere."""
+    primary = VK_RBUTTON if _user32.GetSystemMetrics(SM_SWAPBUTTON) else VK_LBUTTON  # left-handed mouse setting
+    shift = bool(_user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
+    down = bool(_user32.GetAsyncKeyState(primary) & 0x8000)
+    pt = wintypes.POINT(0, 0)
+    _user32.GetCursorPos(ctypes.byref(pt))
+    return shift, down, (int(pt.x), int(pt.y))

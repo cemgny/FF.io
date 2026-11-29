@@ -29,9 +29,11 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Ejderha:** 4:00'te üst-ortada "DRAGON IN 60s" (LoL duyuru stilinde) + **ejderha kükremesi** (60/30/15 sn ve
       Elder'da); son saniyelerde geri sayım ve tık sesi; doğunca uyarı yok (oyun zaten duyuruyor). MISS uyarıları
       kükremez, kendi çan sesini çalar.
-- [ ] **Objektif kareleri:** Tepsi → **Move objective timers** → kareleri yetenek çubuğunun yanına sürükle → tekrar
-      tıklayıp kilitle. Ejderha karesi saat yönünde açılan karartmayla geri sayıyor; 8:00'de böcek karesi "UP";
-      böceklerden sonra Herald, sonra Baron.
+- [ ] **Overlay taşıma (Shift + sürükle):** oyun içinde **Shift basılıyken** kareleri / noktaları / lane göstergesini
+      sol tıkla tutup sürükle → grup birlikte taşınır, bırakınca yeri kaydedilir. Build paneli de aynı şekilde.
+      (Yedek yol: Tepsi → **Move objective timers** → sürükle veya ok tuşları, Enter ile kilitle.)
+- [ ] **Objektif kareleri:** varsayılan yer item panelinin hemen üstü. Ejderha karesi saat yönünde açılan karartmayla
+      geri sayıyor; 8:00'de böcek karesi "UP"; böceklerden sonra Herald, sonra Baron.
 - [ ] **Düşman durum noktaları (yeni):** karelerin hemen sağında **TOP · JNG · MID · BOT · SUP**, her birinin altında
       bir nokta — 🟢 kendi lane'inde (jungler: son 10 sn içinde görüldü), 🟠 MISS (10 sn görünmedi / lane'den çıktı),
       🔴 ölü, ⚪ gri = henüz bilgi yok. Jungler oynarken de görünmeli. Tepsi → **Lane status dots** ile aç/kapat.
