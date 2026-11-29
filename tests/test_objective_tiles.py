@@ -146,3 +146,13 @@ def test_controller_retries_missing_icons():
     c.tick(FakeSession(240), (0, 0, 2000, 1000), now=131.0, lol_in_front=True)
     c.tick(FakeSession(240), (0, 0, 2000, 1000), now=170.0, lol_in_front=True)
     assert len(calls) == 2  # retried once after 30 s, then complete
+
+
+def test_tiles_origin_matches_place(qtbot):
+    from lolhelper.objective_tiles import tiles_origin
+
+    w = ObjectiveTiles()
+    qtbot.addWidget(w)
+    w.place((100, 50, 2100, 1050), [5000, 8000], 44)
+    assert tiles_origin((100, 50, 2100, 1050), [5000, 8000]) == (w.x(), w.y())
+    assert tiles_origin((0, 0, 10000, 10000), []) == (5480, 8960)

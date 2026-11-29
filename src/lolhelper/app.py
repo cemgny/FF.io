@@ -34,7 +34,9 @@ from .minimap.overlay import MinimapOverlay
 from .minimap.tracker import JunglerTracker
 from .minimap.worker import VisionWorker
 from .objective_tiles import ICON_URLS as OBJECTIVE_ICON_URLS
-from .objective_tiles import ObjectiveTiles, ObjectiveTilesController
+from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, tiles_origin
+from .lane.controller import LaneController
+from .lane.hud import LaneHud
 from .overlay import AlertOverlay
 from .session import GameSession
 from .sound import AlertSound
@@ -153,8 +155,9 @@ def main(argv: list[str] | None = None) -> int:
         g = screen.geometry()
         panel.place_beside(rect, (g.x(), g.y(), g.x() + g.width(), g.y() + g.height()))
 
+    static = StaticData(cache / "ddragon")  # shared by champion select and the lane HUD
     champ = ChampSelectController(
-        settings, persist, lcu, StaticData(cache / "ddragon"),
+        settings, persist, lcu, static,
         lambda version: StatsService(cache / "stats", version, settings.stats_tier),
         champ_panel, place=place_champ_panel, images=img_store,
     )
@@ -240,7 +243,31 @@ def main(argv: list[str] | None = None) -> int:
     def tick_objectives() -> None:
         hwnd = winutil.find_lol_window()
         client = winutil.get_client_rect(hwnd) if hwnd else None
-        objectives.tick(session, client, time.monotonic(), lol_in_front=bool(hwnd) and winutil.foreground_window() == hwnd)
+        now = time.monotonic()
+        front = bool(hwnd) and winutil.foreground_window() == hwnd
+        objectives.tick(session, client, now, lol_in_front=front)
+        anchor = (*tiles_origin(client, settings.objective_tiles_bp), settings.objective_tile_px) if client else None
+        lane.on_raw(session, now, lol_in_front=front, anchor=anchor)
+        lane.tick(now)
+
+    def lane_profile(champion_key: str):
+        """Main role and core items for the player's champion (background thread)."""
+        if not static.version:
+            static.load()
+        cid = static.champion_id_for_key(champion_key)
+        if cid is None:
+            return None, ()
+        stats = StatsService(cache / "stats", static.version, settings.stats_tier)
+        position = stats.main_position(cid)
+        build = stats.build(cid, position) if position else None
+        return position, (build.core if build else ())
+
+    lane = LaneController(
+        settings, LaneHud(), static, profile_loader=lane_profile,
+        jungler_view=minimap.jungler_view,
+        show_alert=lambda alert: overlay.show_alert(alert, settings.alert_duration_ms),
+        play_sound=lambda alert: sound.play(alert, settings.sound_enabled, settings.sound_volume),
+    )
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
                       on_move_objectives=move_objectives)
@@ -289,6 +316,8 @@ def main(argv: list[str] | None = None) -> int:
 
     poller.raw.connect(on_raw)
     vision.sightings.connect(minimap.on_sightings)
+    vision.sightings.connect(lane.on_sightings)
+    vision.minions.connect(lane.on_minions)
     cursor_timer.timeout.connect(cursor_lock.tick)
     cursor_timer.start(CURSOR_TICK_MS)
     minimap_timer.timeout.connect(lambda: minimap.tick(time.monotonic()))

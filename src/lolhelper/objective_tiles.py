@@ -31,6 +31,12 @@ TILE_BG = QColor(12, 16, 22, 235)
 SWEEP = QColor(0, 0, 0, 160)
 
 
+def tiles_origin(client: Rect, bp: list[int]) -> tuple[int, int]:
+    bx, by = bp if isinstance(bp, list) and len(bp) == 2 else DEFAULT_BP
+    cl, ct, cr, cb = client
+    return cl + round(bx * (cr - cl) / 10000), ct + round(by * (cb - ct) / 10000)
+
+
 class ObjectiveTiles(OverlayWindow):
     moved = Signal(list)
 
@@ -65,9 +71,7 @@ class ObjectiveTiles(OverlayWindow):
         self.setFixedSize(2 * tile_px + GAP + 2 * MARGIN, tile_px + 2 * MARGIN)
         if self._move_mode:
             return
-        bx, by = bp if isinstance(bp, list) and len(bp) == 2 else DEFAULT_BP
-        cl, ct, cr, cb = client
-        self.move(cl + round(bx * (cr - cl) / 10000), ct + round(by * (cb - ct) / 10000))
+        self.move(*tiles_origin(client, bp))
 
     def tile_rect(self, i: int) -> QRect:
         return QRect(MARGIN + i * (self._px + GAP), MARGIN, self._px, self._px)

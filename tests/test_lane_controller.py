@@ -1,0 +1,114 @@
+from lolhelper.config import Settings
+from lolhelper.lane.controller import LaneController
+from lolhelper.lane.minions import MinionDot
+from lolhelper.minimap.detect import Sighting
+from lolhelper.minimap.tracker import JunglerView
+from lolhelper.session import GameSession
+from tests.helpers import raw
+
+MID = lambda f: (2300 + f * 10200, 2300 + f * 10200)  # noqa: E731
+
+
+class FakeHud:
+    def __init__(self):
+        self.views, self.placed = [], []
+
+    def set_view(self, v):
+        self.views.append(v)
+
+    def place_below(self, pos, px):
+        self.placed.append(pos)
+
+
+class FakeStatic:
+    def item_cost(self, i):
+        return {3071: 3000, 3044: 1100, 3067: 800, 1037: 875}.get(i, 0)
+
+    def item_components(self, i):
+        return {3071: (3044, 3067, 1037)}.get(i, ())
+
+    def item_name(self, i):
+        return {3044: "Phage", 3071: "Black Cleaver"}.get(i, f"#{i}")
+
+
+def game(position="MIDDLE", t=300.0, gold=1150.0, hp=1.0, enemy_mid_pos="MIDDLE"):
+    r = raw(t, extra_events=[{"EventName": "MinionsSpawning", "EventTime": 30.0}])
+    r["allPlayers"][0]["position"] = position         # A1 = me (ORDER)
+    r["allPlayers"][5]["position"] = enemy_mid_pos     # B1 = enemy mid
+    r["allPlayers"][5]["championName"] = "Zed"
+    r["allPlayers"][5]["rawChampionName"] = "game_character_displayname_Zed"
+    r["activePlayer"]["currentGold"] = gold
+    r["activePlayer"]["championStats"] = {"currentHealth": 1000 * hp, "maxHealth": 1000.0}
+    return r
+
+
+def make(settings=None, jungler=None):
+    s = settings or Settings()
+    hud, alerts, sounds = FakeHud(), [], []
+    c = LaneController(
+        s, hud, FakeStatic(),
+        profile_loader=lambda key: ("MID", (3071,)),
+        jungler_view=lambda clock: jungler,
+        show_alert=alerts.append, play_sound=sounds.append, run_async=lambda fn: fn(),
+    )
+    return c, hud, alerts, sounds
+
+
+def feed(c, raw_game, now, front=True):
+    session = GameSession(Settings())
+    session.on_raw(raw_game, now=now)
+    c.on_raw(session, now, lol_in_front=front, anchor=(1000, 800, 44))
+    return session
+
+
+def test_mid_laner_gets_wave_push_and_item_hints():
+    c, hud, _, _ = make(jungler=JunglerView("dead", "Graves", None, 0, 0))
+    feed(c, game(), now=10.0)
+    c.on_sightings(10.0, [Sighting("Zed", "CHAOS", MID(0.55), 0.95)])
+    c.on_minions(10.0, [MinionDot(MID(0.6), "ORDER"), MinionDot(MID(0.65), "CHAOS")])
+    c.tick(10.0)
+    v = hud.views[-1]
+    assert v.lane == "MID" and v.wave_eta is not None
+    assert v.push == "SAFE"
+    assert v.advice[0] == "BACK" and "Phage" in v.advice[1]
+    assert hud.placed[-1] == (1000, 800)
+
+
+def test_hidden_for_junglers_and_when_lol_is_not_in_front():
+    c, hud, _, _ = make()
+    feed(c, game(position="JUNGLE"), now=10.0)
+    c.tick(10.0)
+    assert hud.views[-1] is None
+    c, hud, _, _ = make()
+    feed(c, game(), now=10.0, front=False)
+    c.tick(10.0)
+    assert hud.views[-1] is None
+
+
+def test_disabled_setting_hides_hud():
+    c, hud, _, _ = make(Settings(lane_hud_enabled=False))
+    feed(c, game(), now=10.0)
+    c.tick(10.0)
+    assert hud.views[-1] is None
+
+
+def test_miss_alert_and_sound():
+    c, _, alerts, sounds = make()
+    session = feed(c, game(t=300.0), now=100.0)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    for t in (102.0, 105.0, 109.0):
+        session.on_raw(game(t=300.0 + (t - 100.0)), now=t)
+        c.on_sightings(t, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    assert alerts == []
+    session.on_raw(game(t=311.0), now=111.0)
+    c.on_sightings(111.0, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    assert [a.text for a in alerts] == ["MID MISSING"] and len(sounds) == 1
+
+
+def test_miss_alerts_can_be_turned_off():
+    c, _, alerts, _ = make(Settings(miss_alerts_enabled=False))
+    session = feed(c, game(t=300.0), now=100.0)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    session.on_raw(game(t=315.0), now=115.0)
+    c.on_sightings(115.0, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    assert alerts == []

@@ -10,6 +10,7 @@ from collections.abc import Callable
 import numpy as np
 from PySide6.QtCore import QThread, Signal
 
+from ..lane.minions import find_minions
 from .detect import detect
 from .geometry import MinimapGeometry, Rect
 
@@ -33,6 +34,7 @@ class MssGrab:
 
 class VisionWorker(QThread):
     sightings = Signal(float, list)
+    minions = Signal(float, list)
 
     def __init__(self, fps: float, grab: Callable[[Rect], np.ndarray] | None = None):
         super().__init__()
@@ -69,7 +71,9 @@ class VisionWorker(QThread):
             self._grab = MssGrab()
         img = self._grab(geom.rect)
         found = detect(img, geom, team, enemy_t, ally_t)
-        self.sightings.emit(time.monotonic(), found)
+        t = time.monotonic()
+        self.sightings.emit(t, found)
+        self.minions.emit(t, find_minions(img, geom, "ORDER" if team == "CHAOS" else "CHAOS"))
         return found
 
     def run(self) -> None:

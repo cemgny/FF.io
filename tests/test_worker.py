@@ -117,3 +117,13 @@ def test_calibration_closed_any_way_reports_cancel(qtbot):
     win.show()
     with qtbot.waitSignal(win.cancelled, timeout=1000):
         win.close()
+
+
+def test_worker_also_reports_minions(qtbot):
+    w = VisionWorker(fps=6, grab=FakeGrab())
+    w.set_geometry(MinimapGeometry((0, 0, 435, 435)))
+    w.set_targets("CHAOS", _t(LABELS["enemies_in_game"]), _t(LABELS["allies"]))
+    with qtbot.waitSignal(w.minions, timeout=1000) as blocker:
+        w.step()
+    t, dots = blocker.args
+    assert any(d.team == "ORDER" for d in dots)

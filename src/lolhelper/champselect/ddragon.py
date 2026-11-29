@@ -169,6 +169,10 @@ class StaticData:
     def champion(self, id: int) -> Champion | None:
         return self._champions.get(id)
 
+    def champion_id_for_key(self, key: str) -> int | None:
+        wanted = key.casefold()
+        return next((c.id for c in self._champions.values() if c.key.casefold() == wanted), None)
+
     def champion_name(self, id: int) -> str:
         c = self._champions.get(id)
         return c.name if c else f"#{id}"

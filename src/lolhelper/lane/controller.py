@@ -1,0 +1,144 @@
+"""Glue for the lane features: snapshots + minimap sightings/minions -> lane HUD view and MISS alerts."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from dataclasses import replace
+
+from PySide6.QtCore import QObject, Signal
+
+from ..config import Settings
+from ..dragon import Alert
+from .economy import next_purchase
+from .geometry import lane_of
+from .hud import LaneView
+from .state import MissTracker, back_advice, lane_of_position, my_lane, push_read, wave_timer
+
+LANER_STALE_S = 5.0
+
+
+def _start_thread(fn) -> None:
+    threading.Thread(target=fn, name="lane-profile", daemon=True).start()
+
+
+class LaneController(QObject):
+    _profile_ready = Signal(object)
+
+    def __init__(self, settings: Settings, hud, static, profile_loader: Callable[[str], tuple[str | None, tuple]],
+                 jungler_view: Callable[[float], object], show_alert: Callable[[Alert], None],
+                 play_sound: Callable[[Alert], None], run_async=_start_thread):
+        super().__init__()
+        self._s = settings
+        self._hud = hud
+        self._static = static
+        self._load_profile = profile_loader
+        self._jungler_view = jungler_view
+        self._show_alert = show_alert
+        self._play_sound = play_sound
+        self._run = run_async
+        self._profile_ready.connect(self._on_profile)
+        self._reset_game()
+
+    def _reset_game(self) -> None:
+        self._session = None
+        self._front = False
+        self._anchor: tuple[int, int, int] | None = None
+        self._profile_key: str | None = None
+        self._main_position: str | None = None
+        self._core: tuple[int, ...] = ()
+        self._minions: list = []
+        self._enemy_seen: dict[str, float] = {}
+        self._miss = MissTracker(min_unseen_s=self._s.miss_unseen_s)
+
+    # ---- inputs ------------------------------------------------------------------------
+    def on_raw(self, session, now: float, lol_in_front: bool, anchor: tuple[int, int, int] | None) -> None:
+        snap = session.snapshot
+        if snap is None:
+            if self._session is not None:
+                self._reset_game()
+            return
+        self._session, self._front, self._anchor = session, lol_in_front, anchor
+        me = snap.active_player
+        if me is not None and me.champion_key != self._profile_key:
+            self._profile_key = me.champion_key
+            self._main_position, self._core = None, ()
+            key = me.champion_key
+
+            def work() -> None:
+                try:
+                    position, core = self._load_profile(key)
+                except Exception:  # noqa: BLE001 - no stats: lane HUD still works without item hints
+                    position, core = None, ()
+                self._profile_ready.emit((key, position, tuple(core)))
+
+            self._run(work)
+
+    def _on_profile(self, payload) -> None:
+        key, position, core = payload
+        if key == self._profile_key:
+            self._main_position, self._core = position, core
+
+    def on_minions(self, t: float, dots: list) -> None:
+        self._minions = list(dots)
+
+    def on_sightings(self, t: float, sightings: list) -> None:
+        if self._session is None or self._session.snapshot is None:
+            return
+        clock = self._session.game_clock(t)
+        snap = self._session.snapshot
+        me = snap.active_player
+        if clock is None or me is None:
+            return
+        my_team = me.team
+        for s in sightings:
+            if s.team != my_team:
+                self._enemy_seen[s.champion_key] = clock
+        if not self._s.miss_alerts_enabled:
+            return
+        enemy_laners = {p.champion_key: lane for p in snap.players
+                        if p.team and p.team != my_team and (lane := lane_of_position(p.position))}
+        ally_in_lane: dict[str, bool] = {}
+        for s in sightings:
+            if s.team == my_team and (lane := lane_of(s.map_xy)):
+                ally_in_lane[lane] = True
+        dead = {p.champion_key for p in snap.players if p.team != my_team and p.is_dead}
+        for lane in self._miss.update(clock, sightings, enemy_laners, ally_in_lane, dead):
+            alert = Alert(f"{lane} MISSING", "big")
+            self._show_alert(alert)
+            self._play_sound(alert)
+
+    # ---- output ------------------------------------------------------------------------
+    def tick(self, now: float) -> None:
+        view = self._view(now)
+        if view is not None and self._anchor is not None:
+            x, y, px = self._anchor
+            self._hud.place_below((x, y), px)
+        self._hud.set_view(view)
+
+    def _view(self, now: float) -> LaneView | None:
+        session = self._session
+        if not self._s.lane_hud_enabled or session is None or session.state != "active" or not self._front:
+            return None
+        snap = session.snapshot
+        clock = session.game_clock(now)
+        me = snap.active_player if snap else None
+        if snap is None or clock is None or me is None:
+            return None
+        lane = my_lane(snap, lambda key: self._main_position)
+        if lane is None:
+            return None
+        now_snap = replace(snap, game_time=clock)
+        eta, cannon = wave_timer(now_snap, lane, self._s)
+        laners = [p.champion_key for p in snap.players
+                  if p.team != me.team and lane_of_position(p.position) == lane]
+        seen = [clock - self._enemy_seen[k] for k in laners if k in self._enemy_seen]
+        laner_seen_ago = min(seen) if seen else None
+        jungler = self._jungler_view(clock)
+        push = push_read(self._minions, lane, me.team, laner_seen_ago, jungler)
+        buy = next_purchase(self._core, me.item_ids, snap.current_gold, self._static) if self._core else None
+        threats = (jungler is None or getattr(jungler, "status", "never") in ("unknown", "never")
+                   or laner_seen_ago is None or laner_seen_ago > LANER_STALE_S)
+        advice = back_advice(snap.hp_frac, snap.mana_frac, lane, buy, push, eta, self._s, threats,
+                             self._static.item_name)
+        return LaneView(lane, eta, cannon, push, advice)

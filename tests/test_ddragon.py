@@ -97,3 +97,10 @@ def test_rune_page_validation(tmp_path):
     assert not s.rune_page_valid(RunePage(8000, 8300, (8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 9999)))
     assert not s.rune_page_valid(RunePage(8000, 8300, (8112, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001)))
     assert not s.rune_page_valid(RunePage(8000, 8000, (8010, 9111, 9104, 8014, 9111, 8014, 5005, 5008, 5001)))
+
+
+def test_champion_id_for_key(tmp_path):
+    s = StaticData(tmp_path, fetch=FakeFetch())
+    s.load()
+    assert s.champion_id_for_key("LeeSin") == 64 and s.champion_id_for_key("leesin") == 64
+    assert s.champion_id_for_key("Nobody") is None

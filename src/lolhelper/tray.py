@@ -42,6 +42,10 @@ class LolTray(QSystemTrayIcon):
         self.champ_action = QAction("Champion select", menu, checkable=True)
         self.sound_action = QAction("Sound", menu, checkable=True)
         self.objectives_action = QAction("Objective timers", menu, checkable=True)
+        self.lane_action = QAction("Lane indicators", menu, checkable=True)
+        self.lane_action.toggled.connect(self._lane_toggled)
+        self.miss_action = QAction("Miss alerts", menu, checkable=True)
+        self.miss_action.toggled.connect(self._miss_toggled)
         self.objectives_action.toggled.connect(self._objectives_toggled)
         self.move_objectives_action = QAction("Move objective timers", menu, checkable=True)
         if on_move_objectives is not None:
@@ -62,6 +66,8 @@ class LolTray(QSystemTrayIcon):
         menu.addAction(self.champ_action)
         menu.addAction(self.sound_action)
         menu.addAction(self.objectives_action)
+        menu.addAction(self.lane_action)
+        menu.addAction(self.miss_action)
         menu.addSeparator()
         menu.addAction(calibrate_action)
         menu.addAction(self.move_objectives_action)
@@ -81,6 +87,8 @@ class LolTray(QSystemTrayIcon):
             (self.champ_action, self._settings.champ_select_enabled),
             (self.sound_action, self._settings.sound_enabled),
             (self.objectives_action, self._settings.objective_tiles_enabled),
+            (self.lane_action, self._settings.lane_hud_enabled),
+            (self.miss_action, self._settings.miss_alerts_enabled),
         ):
             action.blockSignals(True)
             action.setChecked(value)
@@ -97,6 +105,14 @@ class LolTray(QSystemTrayIcon):
 
     def _dragon_toggled(self, checked: bool) -> None:
         self._settings.dragon_alerts_enabled = checked
+        self._on_change()
+
+    def _lane_toggled(self, checked: bool) -> None:
+        self._settings.lane_hud_enabled = checked
+        self._on_change()
+
+    def _miss_toggled(self, checked: bool) -> None:
+        self._settings.miss_alerts_enabled = checked
         self._on_change()
 
     def _objectives_toggled(self, checked: bool) -> None:

@@ -119,6 +119,9 @@ class MinimapController(QObject):
         if clock is not None:
             self._tracker.observe(clock, sightings)
 
+    def jungler_view(self, clock: float):
+        return self._tracker.view(clock) if self._active else None
+
     def tick(self, now: float) -> None:
         if not self._active or not self._s.minimap_tracking_enabled or self._session is None:
             self._overlay.set_view(None)
