@@ -255,24 +255,25 @@ def main(argv: list[str] | None = None) -> int:
         lane.tick(now)
         builds.tick(session, client, now, front)
 
-    def main_role_build(champion_key: str):
-        """(main role, op.gg build for it) of the player's champion — background threads only."""
+    def role_build(champion_key: str, position: str | None):
+        """(role, op.gg build for it): the position the game gave us, else the champion's main role.
+        Background threads only (it may download stats)."""
         if not static.version:
             static.load()
         cid = static.champion_id_for_key(champion_key)
         if cid is None:
             return None, None
         stats = StatsService(cache / "stats", static.version, settings.stats_tier)
-        position = stats.main_position(cid)
-        return position, (stats.build(cid, position) if position else None)
+        role = position or stats.main_position(cid)
+        return role, (stats.build(cid, role) if role else None)
 
-    def lane_profile(champion_key: str):
-        position, build = main_role_build(champion_key)
-        return position, (build.core if build else ())
+    def lane_profile(champion_key: str, position: str | None):
+        role, build = role_build(champion_key, position)
+        return role, (build.core if build else ())
 
     build_panel = BuildPanel()
     builds = BuildController(settings, build_panel, static, img_store,
-                             base_build_loader=lambda key: main_role_build(key)[1])
+                             base_build_loader=lambda key, position: role_build(key, position)[1])
 
     def save_build_panel_position(bp: list[int]) -> None:
         settings.build_panel_bp = bp

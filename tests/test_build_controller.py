@@ -57,7 +57,7 @@ def game(enemy_items=(), enemy_key="Soraka"):
 def make(static, settings=None):
     panel, images, loads = FakePanel(), FakeImages(), []
 
-    def loader(key):
+    def loader(key, position):
         loads.append(key)
         return LEE
 

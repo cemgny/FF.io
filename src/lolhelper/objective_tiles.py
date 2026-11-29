@@ -168,7 +168,8 @@ class ObjectiveTiles(OverlayWindow):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(SWEEP)
             big = r.adjusted(-r.width(), -r.height(), r.width(), r.height())
-            p.drawPie(big, 90 * 16, int(-frac * 360 * 16))
+            # LoL wipes the dark clockwise from 12 o'clock: the elapsed part is lit, the rest stays dark
+            p.drawPie(big, int((90 - (1 - frac) * 360) * 16), int(-frac * 360 * 16))
             p.restore()
             text = format_remaining(st.remaining)
             draw_outlined_text(p, text, int(r.height() * 0.34), r.center().x(), r.center().y() - r.height() * 0.17,

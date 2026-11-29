@@ -47,7 +47,7 @@ def make(settings=None, jungler=None):
     hud, alerts, sounds = FakeHud(), [], []
     c = LaneController(
         s, hud, FakeStatic(),
-        profile_loader=lambda key: ("MID", (3071,)),
+        profile_loader=lambda key, position: ("MID", (3071,)),
         jungler_view=lambda clock: jungler,
         show_alert=alerts.append, play_sound=sounds.append, run_async=lambda fn: fn(),
     )
@@ -212,3 +212,15 @@ def test_no_back_in_our_base():
     c.on_sightings(10.0, [Sighting("ChampA1", "ORDER", (900.0, 900.0), 0.95)])   # me, in our fountain
     c.tick(10.0)
     assert hud.views[-1].advice is None or hud.views[-1].advice[0] != "BACK"
+
+
+def test_profile_uses_the_real_position_from_the_game():
+    calls = []
+    s = Settings()
+    c = LaneController(s, FakeHud(), FakeStatic(), profile_loader=lambda key, pos: calls.append((key, pos)) or ("MID", ()),
+                       jungler_view=lambda clock: None, show_alert=lambda a: None, play_sound=lambda a: None,
+                       run_async=lambda fn: fn())
+    feed(c, game(position="BOTTOM"), now=10.0)
+    assert calls == [("ChampA1", "ADC")]
+    feed(c, game(position=""), now=11.0)       # Practice Tool: no position → main role
+    assert calls[-1] == ("ChampA1", None)

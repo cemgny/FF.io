@@ -156,3 +156,13 @@ def test_tiles_origin_matches_place(qtbot):
     w.place((100, 50, 2100, 1050), [0, 8000], 44)
     assert tiles_origin((100, 50, 2100, 1050), [0, 8000]) == (w.x(), w.y())
     assert tiles_origin((0, 0, 10000, 10000), []) == (6700, 8960)
+
+
+def test_cooldown_sweep_uncovers_clockwise_from_12_like_league(qtbot, tmp_path):
+    w = make(qtbot, tmp_path, states=(ObjectiveState("dragon", "cooldown", 75.0, 100.0), UP))  # a quarter elapsed
+    img = render(w)
+    r = w.tile_rect(0)
+    cx, cy, q = r.center().x(), r.center().y(), r.width() // 4
+    top_right = img.pixelColor(cx + q, cy - q).value()
+    top_left = img.pixelColor(cx - q, cy - q).value()
+    assert top_right > top_left + 40   # the elapsed quarter (12 to 3 o'clock) is already lit

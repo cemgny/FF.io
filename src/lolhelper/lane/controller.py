@@ -17,6 +17,7 @@ from .geometry import lane_of
 from .hud import LaneView
 from .state import MissTracker, back_advice, lane_of_position, my_lane, push_read, wave_timer
 
+OPGG_POSITION = {"TOP": "TOP", "JUNGLE": "JUNGLE", "MIDDLE": "MID", "BOTTOM": "ADC", "UTILITY": "SUPPORT"}
 POSITION_LABEL = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "SUP"}
 
 MINIONS_FRESH_S = 2.0  # no fresh minion frame (tracking off, game hidden): no push read
@@ -32,7 +33,8 @@ def _start_thread(fn) -> None:
 class LaneController(QObject):
     _profile_ready = Signal(object)
 
-    def __init__(self, settings: Settings, hud, static, profile_loader: Callable[[str], tuple[str | None, tuple]],
+    def __init__(self, settings: Settings, hud, static,
+                 profile_loader: Callable[[str, str | None], tuple[str | None, tuple]],
                  jungler_view: Callable[[float], object], show_alert: Callable[[Alert], None],
                  play_sound: Callable[[Alert], None], run_async=_start_thread):
         super().__init__()
@@ -73,14 +75,15 @@ class LaneController(QObject):
             return
         self._session, self._front, self._anchor = session, lol_in_front, anchor
         me = snap.active_player
-        if me is not None and me.champion_key != self._profile_key:
-            self._profile_key = me.champion_key
+        profile_key = (me.champion_key, OPGG_POSITION.get(me.position.upper())) if me is not None else None
+        if me is not None and profile_key != self._profile_key:
+            self._profile_key = profile_key
             self._main_position, self._core = None, ()
-            key = me.champion_key
+            key = profile_key
 
             def work() -> None:
                 try:
-                    position, core = self._load_profile(key)
+                    position, core = self._load_profile(*key)
                 except Exception:  # noqa: BLE001 - no stats: lane HUD still works without item hints
                     position, core = None, ()
                 self._profile_ready.emit((key, position, tuple(core)))
