@@ -57,6 +57,9 @@ class Settings:
     miss_unseen_s: float = 10.0
     wave_interval_s: float = 30.0
     recall_s: float = 8.0
+    build_panel_enabled: bool = True
+    build_panel_bp: list[int] = field(default_factory=list)
+    hotkey_build_panel: str = "ctrl+alt+b"
 
 
 # Largest sensible value per numeric field.
@@ -67,6 +70,7 @@ _MAXIMUMS: dict[str, float] = {
     "sound_volume": 100,
     "objective_tiles_bp": 10000,
     "objective_tile_px": 128,
+    "build_panel_bp": 10000,
 }
 
 # Smallest sensible value per numeric field; anything lower falls back to the default.
@@ -85,6 +89,7 @@ _MINIMUMS: dict[str, float] = {
     "miss_unseen_s": 3,
     "wave_interval_s": 5,
     "recall_s": 1,
+    "build_panel_bp": 0,
     "vision_fps": 1,
     "jungler_speed": 100,
     "jungler_unknown_fraction": 0.05,
