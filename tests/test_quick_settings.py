@@ -8,8 +8,12 @@ PX = 44
 
 
 class FakeAction:
-    def __init__(self, text, checked):
+    def __init__(self, text, checked, checkable=True):
         self._text, self._checked, self.triggered = text, checked, 0
+        self._checkable = checkable
+
+    def isCheckable(self):
+        return self._checkable
 
     def text(self):
         return self._text
@@ -201,3 +205,36 @@ def test_tray_has_overlay_size_presets(qtbot):
     s.overlay_scale = 150
     tray.sync()
     assert presets["150%"].isChecked() and not presets["125%"].isChecked()
+
+
+def test_a_button_row_runs_its_action_and_closes_the_panel(qtbot):
+    gear, panel = Gear(), SettingsPanel()
+    qtbot.addWidget(gear)
+    qtbot.addWidget(panel)
+    calibrate = FakeAction("Calibrate minimap", False, checkable=False)
+    actions = [FakeAction("Sound", True), calibrate]
+    inp = FakeInput()
+    qs = QuickSettings(gear, panel, lambda: actions, inp)
+    qs.place(TILES, PX, CLIENT)
+    qs.set_active(True)
+    click(qs, inp, center(gear))
+    assert panel.items == [("Sound", True), ("Calibrate minimap", None)]     # no switch on a button row
+    r = panel.row_rect(1)
+    click(qs, inp, (panel.x() + r.center().x(), panel.y() + r.center().y()))
+    assert calibrate.triggered == 1 and not panel.isVisible()            # out of the way of the minimap
+
+
+def test_tray_offers_calibration_in_the_gear_panel(qtbot):
+    from lolhelper.config import Settings
+    from lolhelper.tray import LolTray
+
+    class Lock:
+        enabled = False
+
+    opened = []
+    tray = LolTray(Settings(), Lock(), on_quit=lambda: None, on_change=lambda: None,
+                   on_calibrate=lambda: opened.append(1))
+    last = tray.panel_actions()[-1]
+    assert last.text() == "Calibrate minimap" and not last.isCheckable()
+    last.trigger()
+    assert opened == [1]

@@ -18,7 +18,9 @@ KURULUM
 
 İLK OYUNDA
 ----------
-- Minimap kalibrasyonu (bir kere): oyunda Ctrl+Alt+M → minimapin köşelerini işaretle.
+- Minimap kalibrasyonu (bir kere): oyunda objektif karelerinin solundaki ⚙ çark → Calibrate minimap
+  (ya da Ctrl+Alt+M). Kutu minimapin üstünde hazır gelir; tam oturmazsa minimapin harita alanını
+  sürükleyerek çiz, sonra ekrandaki SAVE düğmesine bas.
   Bu olmadan jungler takibi ve MISS / GANK göstergeleri çalışmaz.
 
 

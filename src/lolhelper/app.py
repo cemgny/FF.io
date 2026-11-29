@@ -365,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
         persist()
         tray.sync()
 
-    quick = QuickSettings(gear, settings_panel, tray.toggle_actions, winutil.drag_input,
+    quick = QuickSettings(gear, settings_panel, tray.panel_actions, winutil.drag_input,
                           scale=lambda: settings.overlay_scale, set_scale=set_overlay_scale)
     build_panel.finish_requested.connect(lambda: tray.move_build_action.setChecked(False))
 

@@ -70,6 +70,7 @@ class LolTray(QSystemTrayIcon):
         self.sound_action.toggled.connect(self._sound_toggled)
         self.champ_action.toggled.connect(self._champ_toggled)
         calibrate_action = QAction("Calibrate minimap", menu)
+        self.calibrate_action = calibrate_action
         quit_action = QAction("Quit", menu)
         self.cursor_action.toggled.connect(self._cursor_toggled)
         self.dragon_action.toggled.connect(self._dragon_toggled)
@@ -116,6 +117,10 @@ class LolTray(QSystemTrayIcon):
         return [self.cursor_action, self.dragon_action, self.jungler_action, self.champ_action, self.sound_action,
                 self.objectives_action, self.lane_action, self.miss_action, self.dots_action,
                 self.jungler_sound_action, self.build_action, self.capture_action]
+
+    def panel_actions(self) -> list:
+        """What the in-game settings panel lists: the switches, then the calibration button."""
+        return [*self.toggle_actions(), self.calibrate_action]
 
     def sync(self) -> None:
         """Reflect the current state (e.g. after a hotkey toggled something)."""

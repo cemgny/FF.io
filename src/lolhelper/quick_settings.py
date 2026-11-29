@@ -80,7 +80,7 @@ class SettingsPanel(OverlayWindow):
 
     def __init__(self):
         super().__init__()
-        self.items: list[tuple[str, bool]] = []
+        self.items: list[tuple[str, bool | None]] = []   # None: a button row (no switch)
         self.size_value: int | None = None   # shown as a last "Overlay size" row when set
         self._px = 44
         self._resize()
@@ -101,7 +101,7 @@ class SettingsPanel(OverlayWindow):
             self._px = tile_px
             self._resize()
 
-    def set_items(self, items: list[tuple[str, bool]]) -> None:
+    def set_items(self, items: list[tuple[str, bool | None]]) -> None:
         if items != self.items:
             resize = len(items) != len(self.items)
             self.items = list(items)
@@ -174,6 +174,11 @@ class SettingsPanel(OverlayWindow):
         p.setFont(font)
         for i, (label, on) in enumerate(self.items):
             r = self.row_rect(i)
+            if on is None:   # a button: gold label and an arrow, no switch
+                p.setPen(GOLD_BRIGHT)
+                p.drawText(r.adjusted(6, 0, -24, 0), Qt.AlignmentFlag.AlignVCenter, label)
+                p.drawText(r.adjusted(0, 0, -10, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "›")
+                continue
             h = r.height() * 0.46
             pill = QRectF(r.right() - 6 - h * 1.9, r.center().y() - h / 2, h * 1.9, h)
             p.setPen(Qt.PenStyle.NoPen)
@@ -249,7 +254,7 @@ class QuickSettings:
         return l, min(t, self._row_top), r, b
 
     def _refresh(self) -> None:
-        self._panel.set_items([(a.text(), a.isChecked()) for a in self._actions()])
+        self._panel.set_items([(a.text(), a.isChecked() if a.isCheckable() else None) for a in self._actions()])
         if self._scale is not None:
             self._panel.set_size_value(self._scale())
 
@@ -289,8 +294,12 @@ class QuickSettings:
         if row is not None:
             actions = self._actions()
             if row < len(actions):
-                actions[row].trigger()
-                self._refresh()
+                action = actions[row]
+                action.trigger()
+                if action.isCheckable():
+                    self._refresh()
+                else:
+                    self._close()   # a button (calibration): get out of its way
             return
         p = self._panel
         if not (p.x() <= x < p.x() + p.width() and p.y() <= y < p.y() + p.height()):

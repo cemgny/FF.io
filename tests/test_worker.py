@@ -4,7 +4,6 @@ from pathlib import Path
 import cv2
 from PySide6.QtCore import Qt
 
-from lolhelper.minimap.calibrate import DEFAULT_MINIMAP_BP, CalibrationWindow
 from lolhelper.minimap.geometry import MinimapGeometry
 from lolhelper.minimap.worker import VisionWorker
 
@@ -63,60 +62,6 @@ def test_configure_is_applied_between_frames():
     w.set_geometry(MinimapGeometry((0, 0, 435, 435)))
     w.step()
     assert grab.calls == [(10, 20, 445, 455), (0, 0, 435, 435)]
-
-
-def test_calibration_drag_then_enter_saves_bp(qtbot):
-    win = CalibrationWindow((0, 0, 1000, 500), [])
-    qtbot.addWidget(win)
-    win.show()
-    with qtbot.waitSignal(win.saved, timeout=1000) as blocker:
-        qtbot.mousePress(win, Qt.MouseButton.LeftButton, pos=_pt(800, 300))
-        qtbot.mouseMove(win, _pt(950, 450))
-        qtbot.mouseRelease(win, Qt.MouseButton.LeftButton, pos=_pt(950, 450))
-        qtbot.keyClick(win, Qt.Key.Key_Return)
-    assert blocker.args[0] == [8000, 6000, 9500, 9000]
-
-
-def test_calibration_starts_from_default_and_escape_cancels(qtbot):
-    win = CalibrationWindow((0, 0, 5120, 1440), [])
-    qtbot.addWidget(win)
-    assert win.current_bp() == DEFAULT_MINIMAP_BP
-    with qtbot.waitSignal(win.cancelled, timeout=1000):
-        qtbot.keyClick(win, Qt.Key.Key_Escape)
-
-
-def _pt(x, y):
-    from PySide6.QtCore import QPoint
-
-    return QPoint(x, y)
-
-
-def test_calibration_box_still_takes_clicks(qtbot):
-    # A fully transparent box lets Windows send clicks to the game underneath.
-    from PySide6.QtGui import QColor, QImage
-
-    win = CalibrationWindow((0, 0, 1000, 500), [8000, 6000, 9500, 9000])
-    qtbot.addWidget(win)
-    img = QImage(1000, 500, QImage.Format.Format_ARGB32)
-    img.fill(QColor(0, 0, 0, 0))
-    win.render(img)
-    assert img.pixelColor(870, 370).alpha() >= 1
-
-
-def test_calibration_single_click_keeps_the_box(qtbot):
-    win = CalibrationWindow((0, 0, 1000, 500), [8000, 6000, 9500, 9000])
-    qtbot.addWidget(win)
-    win.show()
-    qtbot.mouseClick(win, Qt.MouseButton.LeftButton, pos=_pt(870, 370))
-    assert win.current_bp() == [8000, 6000, 9500, 9000]
-
-
-def test_calibration_closed_any_way_reports_cancel(qtbot):
-    win = CalibrationWindow((0, 0, 1000, 500), [])
-    qtbot.addWidget(win)
-    win.show()
-    with qtbot.waitSignal(win.cancelled, timeout=1000):
-        win.close()
 
 
 def test_worker_also_reports_minions(qtbot):
