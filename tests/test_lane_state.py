@@ -2,7 +2,8 @@ import pytest
 
 from lolhelper.config import Settings
 from lolhelper.lane.minions import MinionDot
-from lolhelper.lane.state import MissTracker, back_advice, jungler_dot, my_lane, push_read, wave_timer
+from lolhelper.lane.state import (MissTracker, back_advice, gank_ready, jungler_dot, my_lane, push_read, wave_read,
+                                  wave_timer)
 from lolhelper.minimap.detect import Sighting
 from lolhelper.minimap.tracker import JunglerView
 from lolhelper.snapshot import parse_snapshot
@@ -285,3 +286,55 @@ def test_dot_is_none_when_frames_stop_coming():
 ])
 def test_jungler_dot(view, expected):
     assert jungler_dot(view, fresh_s=10.0) == expected
+
+
+# ---- wave position per lane and the gank read (for junglers) -------------------------------------------
+
+def mdot(f, team, lane_at=MID_AT):
+    return MinionDot(lane_at(f), team)
+
+
+def test_wave_read_none_without_minions():
+    assert wave_read([], "MID", "ORDER") is None
+
+
+def test_enemy_wave_deep_in_our_half_is_pushed_to_us():
+    w = wave_read([mdot(0.30, "CHAOS"), mdot(0.33, "CHAOS"), mdot(0.25, "ORDER")], "MID", "ORDER")
+    assert w.pushed_to_us and w.pos < 0.4
+
+
+def test_waves_meeting_in_the_middle_are_not_pushed():
+    w = wave_read([mdot(0.48, "ORDER"), mdot(0.52, "CHAOS")], "MID", "ORDER")
+    assert not w.pushed_to_us and 0.45 < w.pos < 0.55
+
+
+def test_our_wave_pushing_sits_on_their_side():
+    w = wave_read([mdot(0.75, "ORDER"), mdot(0.72, "ORDER")], "MID", "ORDER")
+    assert not w.pushed_to_us and w.pos > 0.7
+
+
+def test_wave_read_from_the_red_side():
+    w = wave_read([mdot(0.70, "ORDER"), mdot(0.66, "ORDER")], "MID", "CHAOS")   # blue wave deep on red's half
+    assert w.pushed_to_us and w.pos < 0.4
+
+
+def test_minions_of_other_lanes_are_ignored():
+    assert wave_read([MinionDot((1100.0, 9000.0), "CHAOS")], "MID", "ORDER") is None
+
+
+@pytest.mark.parametrize("statuses, expected", [
+    (["ok"], True),
+    (["miss"], False),            # he may be on his way to you: no gank call
+    (["dead"], False),            # nobody to gank
+    (["none"], False),
+    (["ok", "dead"], True),       # bot: ADC there, support dead -> even better
+    (["ok", "miss"], False),      # support unaccounted for
+])
+def test_gank_ready_needs_the_wave_on_our_side_and_the_laners_accounted_for(statuses, expected):
+    pushed = wave_read([mdot(0.30, "CHAOS")], "MID", "ORDER")
+    assert gank_ready(pushed, statuses) is expected
+
+
+def test_no_gank_when_the_wave_is_not_on_our_side():
+    even = wave_read([mdot(0.48, "ORDER"), mdot(0.52, "CHAOS")], "MID", "ORDER")
+    assert gank_ready(even, ["ok"]) is False and gank_ready(None, ["ok"]) is False

@@ -38,6 +38,9 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       bir nokta — 🟢 kendi lane'inde (jungler: son 10 sn içinde görüldü), 🟠 MISS (10 sn görünmedi / lane'den çıktı),
       🔴 ölü, ⚪ gri = henüz bilgi yok. Jungler oynarken de görünmeli. Tepsi → **Lane status dots** ile aç/kapat.
       (Botlara karşı özel oyunda pozisyon bilgisi gelirse lane noktaları dolar; gelmezse yalnızca JNG çalışır.)
+- [ ] **Dalga çubukları + GANK (yeni):** TOP/MID/BOT noktalarının altında ince çubuk: sol = bizim kule, sağ = onların;
+      beyaz çizgi dalgaların buluştuğu yer. Jungler oynarken: düşman dalgası bizim yarıya itilmiş ve o lane'in rakibi
+      görünür (ya da ölü) ise sütun altın çerçeve + **GANK** yazar. Rakip MISS ise GANK yanmaz.
 - [ ] **Jungler takibi:** Ctrl+Alt+M ile minimap kalibrasyonu (bir kere). Düşman jungler sise girince kırmızı halka
       + "Ns" + büyüyen alan; bir süre sonra "JUNGLER ?". Jungler minimapte **belirince kılıç çekme sesi**
       (Tepsi → **Jungler spotted sound**).

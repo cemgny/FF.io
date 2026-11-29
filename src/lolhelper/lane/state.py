@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from ..config import Settings
 from ..minimap.detect import Sighting
@@ -27,6 +28,7 @@ AHEAD_SLACK = 0.03
 WORTHWHILE_GOLD = 700     # a recall for less than this is not worth it
 WAVE_GRACE_S = 15.0       # a wave can still be farmed this long after it reaches the lane middle
 JUNGLE_SLACK = 1500.0
+GANK_FRONT = 0.4          # enemy wave front this deep in our half: their laner stands far from his tower
 
 
 def my_lane(snap: GameSnapshot, main_position: Callable[[str], str | None] | None) -> str | None:
@@ -211,3 +213,32 @@ def jungler_dot(view: JunglerView | None, fresh_s: float) -> str:
     if status == "visible" or (status == "seen" and view.seconds_ago < fresh_s):
         return "ok"
     return "miss"
+
+
+@dataclass(frozen=True)
+class WaveRead:
+    pos: float           # where the waves meet along the lane: 0 = our end, 1 = theirs
+    pushed_to_us: bool   # the enemy wave is deep in our half
+
+
+def wave_read(minions: list[MinionDot], lane: str, my_team: str) -> WaveRead | None:
+    """Where the minion waves of one lane are, from the minimap dots; None when the lane shows no minions."""
+    ours, theirs = [], []
+    for dot in minions:
+        lp = lane_progress(lane, dot.xy, my_team)
+        if lp is not None:
+            (ours if dot.team == my_team else theirs).append(lp[0])
+    if not ours and not theirs:
+        return None
+    if ours and theirs:
+        pos = (max(ours) + min(theirs)) / 2
+    else:
+        pos = max(ours) if ours else min(theirs)
+    return WaveRead(pos, bool(theirs) and min(theirs) <= GANK_FRONT)
+
+
+def gank_ready(wave: WaveRead | None, statuses: list[str]) -> bool:
+    """A lane worth ganking: their wave pushed into our half, and every enemy laner there is accounted for
+    (seen in lane, or dead) with at least one alive. A missing laner may be coming for you: no call."""
+    return (wave is not None and wave.pushed_to_us and bool(statuses)
+            and all(s in ("ok", "dead") for s in statuses) and "ok" in statuses)

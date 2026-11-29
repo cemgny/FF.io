@@ -16,11 +16,14 @@ from .economy import next_purchase
 from .geometry import lane_of
 from .hud import LaneView
 from .dots import ROLES as DOT_ROLES
-from .state import MissTracker, back_advice, jungler_dot, lane_of_position, my_lane, push_read, wave_timer
+from .dots import WAVE_ROLES
+from .state import (MissTracker, back_advice, gank_ready, jungler_dot, lane_of_position, my_lane, push_read,
+                    wave_read, wave_timer)
 
 OPGG_POSITION = {"TOP": "TOP", "JUNGLE": "JUNGLE", "MIDDLE": "MID", "BOTTOM": "ADC", "UTILITY": "SUPPORT"}
 POSITION_LABEL = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "SUP"}
 DOT_POSITION = {"TOP": "TOP", "MID": "MIDDLE", "BOT": "BOTTOM", "SUP": "UTILITY"}  # JNG comes from the tracker
+LANE_DOT_ROLES = {"TOP": ("TOP",), "MID": ("MID",), "BOT": ("BOT", "SUP")}         # whose dots a gank call needs
 
 MINIONS_FRESH_S = 2.0  # no fresh minion frame (tracking off, game hidden): no push read
 PUSH_HOLD_S = 2.5
@@ -139,11 +142,33 @@ class LaneController(QObject):
             self._hud.place_above((x, y), px, client)
         self._hud.set_view(view)
         if self._dots is not None:
-            states = self._dot_states(now)
-            if states is not None:
-                x, y, px, client = self._anchor
-                self._dots.place_beside((x, y), px, client, beside_tiles=self._s.objective_tiles_enabled)
-            self._dots.set_states(states)
+            dots = self._dot_view(now)
+            if dots is None:
+                self._dots.set_states(None)
+                return
+            x, y, px, client = self._anchor
+            self._dots.place_beside((x, y), px, client, beside_tiles=self._s.objective_tiles_enabled)
+            states, waves, gank = dots
+            self._dots.set_states(states, waves=waves, gank=gank)
+
+    def _dot_view(self, now: float):
+        """(one status per enemy role, where each lane's waves meet, lanes worth ganking) or None.
+
+        Statuses and waves are for every player; gank calls only when I am the jungler."""
+        states = self._dot_states(now)
+        if states is None:
+            return None
+        me = self._session.snapshot.active_player
+        minions = self._minions if now - self._minions_at <= MINIONS_FRESH_S else []
+        reads = {lane: wave_read(minions, lane, me.team) for lane in WAVE_ROLES}
+        status = dict(states)
+        i_jungle = me.has_smite or me.position.upper() == "JUNGLE" or self._main_position == "JUNGLE"
+        # a support never seen (or without a role in this game) does not block a bot gank; the lane's own laner must
+        # be accounted for
+        gank = frozenset(lane for lane, read in reads.items()
+                         if i_jungle and gank_ready(read, [status[r] for r in LANE_DOT_ROLES[lane]
+                                                          if status[r] != "none" or r == lane]))
+        return states, {lane: (read.pos if read else None) for lane, read in reads.items()}, gank
 
     def _dot_states(self, now: float) -> tuple[tuple[str, str], ...] | None:
         """One status per enemy role, for every player (laners and junglers alike)."""

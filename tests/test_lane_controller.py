@@ -228,10 +228,12 @@ def test_profile_uses_the_real_position_from_the_game():
 
 class FakeDots:
     def __init__(self):
-        self.states, self.placed = [], []
+        self.states, self.placed, self.waves, self.ganks = [], [], [], []
 
-    def set_states(self, s):
+    def set_states(self, s, waves=None, gank=frozenset()):
         self.states.append(s)
+        self.waves.append(waves)
+        self.ganks.append(gank)
 
     def place_beside(self, pos, px, client, beside_tiles):
         self.placed.append((pos, px, beside_tiles))
@@ -276,3 +278,70 @@ def test_status_dots_hidden_when_off_or_alt_tabbed():
     feed(c, game(t=300.0), now=100.0, front=False)
     c.tick(100.0)
     assert dots.states[-1] is None
+
+
+PUSHED_MID = [MinionDot(MID(0.30), "CHAOS"), MinionDot(MID(0.33), "CHAOS"), MinionDot(MID(0.27), "ORDER")]
+
+
+def test_gank_call_for_a_jungler_when_mid_is_pushed_in():
+    c, dots = make_with_dots(jungler=JunglerView("seen", "Graves", (7000.0, 7000.0), 3.0, 1140.0))
+    feed(c, game(position="JUNGLE", t=300.0), now=100.0)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.32), 0.95)])
+    c.on_minions(100.0, PUSHED_MID)
+    c.tick(100.2)
+    assert dots.ganks[-1] == frozenset({"MID"})
+    assert dots.waves[-1]["MID"] < 0.4 and dots.waves[-1]["TOP"] is None
+
+
+def test_no_gank_call_while_the_laner_is_missing():
+    c, dots = make_with_dots(jungler=JunglerView("seen", "Graves", (7000.0, 7000.0), 3.0, 1140.0))
+    feed(c, game(position="JUNGLE", t=300.0), now=100.0)
+    c.on_minions(100.0, PUSHED_MID)            # Zed never seen in lane
+    c.tick(100.2)
+    assert dots.ganks[-1] == frozenset()
+
+
+def test_laners_get_wave_bars_but_no_gank_calls():
+    c, dots = make_with_dots()
+    feed(c, game(t=300.0), now=100.0)          # I play mid
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.32), 0.95)])
+    c.on_minions(100.0, PUSHED_MID)
+    c.tick(100.2)
+    assert dots.ganks[-1] == frozenset() and dots.waves[-1]["MID"] < 0.4
+
+
+def test_no_wave_bars_from_old_minion_frames():
+    c, dots = make_with_dots()
+    feed(c, game(t=300.0), now=100.0)
+    c.on_minions(100.0, PUSHED_MID)
+    c.tick(103.0)
+    assert all(v is None for v in dots.waves[-1].values())
+
+
+BOT = lambda f: (2600 + f * 22200, 1100.0) if f <= 0.5 else (13700.0, 1100 + (f - 0.5) * 22200)  # noqa: E731
+PUSHED_BOT = [MinionDot(BOT(0.30), "CHAOS"), MinionDot(BOT(0.27), "ORDER")]
+
+
+def bot_game(t):
+    r = game(position="JUNGLE", t=t)
+    for i, pos, name in ((6, "BOTTOM", "Jinx"), (7, "UTILITY", "Lulu")):
+        r["allPlayers"][i].update(position=pos, championName=name, rawChampionName=f"game_character_displayname_{name}")
+    return r
+
+
+def test_bot_gank_ignores_an_unseen_support_but_not_a_missing_one():
+    c, dots = make_with_dots(jungler=JunglerView("seen", "Graves", (7000.0, 7000.0), 3.0, 1140.0))
+    session = feed(c, bot_game(300.0), now=100.0)
+    c.on_sightings(100.0, [Sighting("Jinx", "CHAOS", BOT(0.31), 0.95)])
+    c.on_minions(100.0, PUSHED_BOT)
+    c.tick(100.2)
+    assert dict(dots.states[-1])["SUP"] == "none" and "BOT" in dots.ganks[-1]    # never seen: no blocker
+    c.on_sightings(100.5, [Sighting("Jinx", "CHAOS", BOT(0.31), 0.95), Sighting("Lulu", "CHAOS", BOT(0.45), 0.95)])
+    t = 100.5
+    while t < 111.0:
+        t += 0.5
+        session.on_raw(bot_game(300.0 + (t - 100.0)), now=t)
+        c.on_sightings(t, [Sighting("Jinx", "CHAOS", BOT(0.31), 0.95)])           # Lulu left the lane
+        c.on_minions(t, PUSHED_BOT)
+    c.tick(t)
+    assert dict(dots.states[-1])["SUP"] == "miss" and "BOT" not in dots.ganks[-1]
