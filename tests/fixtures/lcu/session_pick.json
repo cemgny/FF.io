@@ -1,0 +1,13 @@
+{
+  "localPlayerCellId": 2,
+  "myTeam": [
+    {"cellId": 0, "championId": 0, "championPickIntent": 0, "assignedPosition": "top", "spell1Id": 4, "spell2Id": 12, "summonerId": 111},
+    {"cellId": 2, "championId": 0, "championPickIntent": 64, "assignedPosition": "jungle", "spell1Id": 11, "spell2Id": 4, "summonerId": 222}
+  ],
+  "theirTeam": [
+    {"cellId": 5, "championId": 238},
+    {"cellId": 6, "championId": 104},
+    {"cellId": 7, "championId": 0}
+  ],
+  "timer": {"phase": "BAN_PICK"}
+}

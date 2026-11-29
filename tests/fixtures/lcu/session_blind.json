@@ -1,0 +1,8 @@
+{
+  "localPlayerCellId": 0,
+  "myTeam": [
+    {"cellId": 0, "championId": 64, "championPickIntent": 0, "assignedPosition": "", "spell1Id": 4, "spell2Id": 14, "summonerId": 333}
+  ],
+  "theirTeam": [],
+  "timer": {"phase": "BAN_PICK"}
+}
