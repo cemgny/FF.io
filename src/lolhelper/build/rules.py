@@ -75,6 +75,8 @@ def my_class(static, champion_id: int) -> str:
 
 def suggest(my_champion_id: int, base, owned, enemies, static, rules: dict) -> list[Suggestion]:
     owned_set = set(owned)
+    planned = set(base.core) if base else set()   # the core items still to buy count as owned for the shop's locks
+    locks = getattr(static, "item_conflicts", None)
     groups = {name: set(items) for name, items in rules.get("groups", {}).items()}
     taken_groups = {g for g, items in groups.items() if items & owned_set}
     chosen: list[Suggestion] = []
@@ -82,6 +84,8 @@ def suggest(my_champion_id: int, base, owned, enemies, static, rules: dict) -> l
     def usable(item: int) -> bool:
         if item in owned_set or not static.item_purchasable(item) or any(s.item_id == item for s in chosen):
             return False
+        if locks is not None and locks(item, owned_set | {s.item_id for s in chosen} | (planned - {item})):
+            return False   # the shop would lock it next to what is owned, picked or planned
         group = next((g for g, items in groups.items() if item in items), None)
         return group is None or (group not in taken_groups and not any(s.item_id in groups[group] for s in chosen))
 

@@ -1,0 +1,376 @@
+{
+ "Items/1101": {
+  "__type": "ItemData",
+  "itemID": 1101,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/GoldItems",
+   "Items/ItemGroups/BaseJungleItems",
+   "{3aa8b165}",
+   "Items/ItemGroups/DoransItems",
+   "{ceef1d33}"
+  ]
+ },
+ "Items/3026": {
+  "__type": "ItemData",
+  "itemID": 3026,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{2da0f94a}"
+  ]
+ },
+ "Items/3033": {
+  "__type": "ItemData",
+  "itemID": 3033,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{aaa3fca8}",
+   "Items/ItemGroups/LastWhisper",
+   "{8875daa8}"
+  ]
+ },
+ "Items/3036": {
+  "__type": "ItemData",
+  "itemID": 3036,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/LastWhisper"
+  ]
+ },
+ "Items/3047": {
+  "__type": "ItemData",
+  "itemID": 3047,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/Boots",
+   "Items/ItemGroups/BootsWithoutActives"
+  ]
+ },
+ "Items/3053": {
+  "__type": "ItemData",
+  "itemID": 3053,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/LifelineItems"
+  ]
+ },
+ "Items/3065": {
+  "__type": "ItemData",
+  "itemID": 3065,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{1cab6be3}"
+  ]
+ },
+ "Items/3071": {
+  "__type": "ItemData",
+  "itemID": 3071,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{24adb712}",
+   "Items/ItemGroups/LastWhisper"
+  ]
+ },
+ "Items/3075": {
+  "__type": "ItemData",
+  "itemID": 3075,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{20adb0c6}",
+   "{87f1e822}",
+   "{8875daa8}"
+  ]
+ },
+ "Items/3102": {
+  "__type": "ItemData",
+  "itemID": 3102,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{103d7a0f}",
+   "{3fcdbdac}",
+   "{1e7a50ee}"
+  ]
+ },
+ "Items/3110": {
+  "__type": "ItemData",
+  "itemID": 3110,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{0c3b352c}"
+  ]
+ },
+ "Items/3111": {
+  "__type": "ItemData",
+  "itemID": 3111,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/Boots",
+   "Items/ItemGroups/BootsWithoutActives"
+  ]
+ },
+ "Items/3135": {
+  "__type": "ItemData",
+  "itemID": 3135,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/VoidPen"
+  ]
+ },
+ "Items/3143": {
+  "__type": "ItemData",
+  "itemID": 3143,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{9733c138}"
+  ]
+ },
+ "Items/3156": {
+  "__type": "ItemData",
+  "itemID": 3156,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/LifelineItems"
+  ]
+ },
+ "Items/3157": {
+  "__type": "ItemData",
+  "itemID": 3157,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/BuildsFromStopwatchGroup",
+   "{9b3188ed}",
+   "{4c987493}"
+  ]
+ },
+ "Items/3165": {
+  "__type": "ItemData",
+  "itemID": 3165,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{0938f1dc}",
+   "{8875daa8}"
+  ]
+ },
+ "Items/3814": {
+  "__type": "ItemData",
+  "itemID": 3814,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{c6c2af47}",
+   "{3fcdbdac}",
+   "{1e7a50ee}"
+  ]
+ },
+ "Items/4401": {
+  "__type": "ItemData",
+  "itemID": 4401,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{27df203e}"
+  ]
+ },
+ "Items/6333": {
+  "__type": "ItemData",
+  "itemID": 6333,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{001c1988}"
+  ]
+ },
+ "Items/6609": {
+  "__type": "ItemData",
+  "itemID": 6609,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{b458712e}",
+   "{8875daa8}"
+  ]
+ },
+ "Items/6673": {
+  "__type": "ItemData",
+  "itemID": 6673,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/LifelineItems",
+   "{aa652d63}"
+  ]
+ },
+ "Items/6692": {
+  "__type": "ItemData",
+  "itemID": 6692,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "{b969c22e}"
+  ]
+ },
+ "Items/6694": {
+  "__type": "ItemData",
+  "itemID": 6694,
+  "mItemGroups": [
+   "Items/ItemGroups/Default",
+   "Items/ItemGroups/LastWhisper"
+  ]
+ },
+ "Items/ItemGroups/BaseJungleItems": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "BaseJungleItems"
+ },
+ "Items/ItemGroups/Boots": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "Boots",
+  "mMaxGroupOwnable": 1
+ },
+ "Items/ItemGroups/BootsWithoutActives": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "BootsWithoutActives",
+  "mMaxGroupOwnable": 1
+ },
+ "Items/ItemGroups/BuildsFromStopwatchGroup": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "BuildsFromStopwatchGroup"
+ },
+ "Items/ItemGroups/Default": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "Default"
+ },
+ "Items/ItemGroups/DoransItems": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "DoransItems",
+  "mMaxGroupOwnable": 1
+ },
+ "Items/ItemGroups/GoldItems": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "GoldItems",
+  "mMaxGroupOwnable": 1
+ },
+ "Items/ItemGroups/LastWhisper": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "LastWhisper",
+  "mMaxGroupOwnable": 1
+ },
+ "Items/ItemGroups/LifelineItems": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "LifelineItems",
+  "mMaxGroupOwnable": 1
+ },
+ "Items/ItemGroups/VoidPen": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "VoidPen",
+  "mMaxGroupOwnable": 1
+ },
+ "{001c1988}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "6333",
+  "mMaxGroupOwnable": 1
+ },
+ "{0938f1dc}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3165",
+  "mMaxGroupOwnable": 1
+ },
+ "{0c3b352c}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3110",
+  "mMaxGroupOwnable": 1
+ },
+ "{103d7a0f}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3102",
+  "mMaxGroupOwnable": 1
+ },
+ "{1cab6be3}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3065",
+  "mMaxGroupOwnable": 1
+ },
+ "{1e7a50ee}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "{2dbc7f6b}"
+ },
+ "{20adb0c6}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3075",
+  "mMaxGroupOwnable": 1
+ },
+ "{24adb712}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3071",
+  "mMaxGroupOwnable": 1
+ },
+ "{27df203e}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "4401",
+  "mMaxGroupOwnable": 1
+ },
+ "{2da0f94a}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3026",
+  "mMaxGroupOwnable": 1
+ },
+ "{3aa8b165}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "HuntersTalismanGroup",
+  "mMaxGroupOwnable": 1
+ },
+ "{3fcdbdac}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "{548f93b0}",
+  "mMaxGroupOwnable": 1
+ },
+ "{4c987493}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "{139a0cb0}"
+ },
+ "{87f1e822}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "{d52cd27b}",
+  "mMaxGroupOwnable": 1
+ },
+ "{8875daa8}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "{c8a69ca7}"
+ },
+ "{9733c138}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3143",
+  "mMaxGroupOwnable": 1
+ },
+ "{9b3188ed}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3157",
+  "mMaxGroupOwnable": 1
+ },
+ "{aa652d63}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "6673",
+  "mMaxGroupOwnable": 1
+ },
+ "{aaa3fca8}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3033",
+  "mMaxGroupOwnable": 1
+ },
+ "{b458712e}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "6609",
+  "mMaxGroupOwnable": 1
+ },
+ "{b969c22e}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "{13f4df4a}",
+  "mMaxGroupOwnable": 1
+ },
+ "{c6c2af47}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "3814",
+  "mMaxGroupOwnable": 1
+ },
+ "{ceef1d33}": {
+  "__type": "ItemGroup",
+  "mItemGroupID": "{c8a26ada}"
+ },
+ "{ffffffff}": {
+  "__type": "SpellObject",
+  "mScriptName": "ignored"
+ }
+}

@@ -12,6 +12,7 @@ from pathlib import Path
 import requests
 
 from ..fileutil import atomic_write
+from .item_groups import Groups, conflicts, dump, load_dump, parse_item_groups
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +20,10 @@ BASE = "https://ddragon.leagueoflegends.com"
 VERSIONS_URL = f"{BASE}/api/versions.json"
 DATA_URL = BASE + "/cdn/{version}/data/en_US/{file}"
 FILES = ("champion.json", "item.json", "runesReforged.json", "summoner.json")
+# Which items exclude each other in the shop (one Last Whisper item, one pair of boots, ...): only the game's
+# own data says; ~16 MB, so it is boiled down to a small file cached per patch.
+ITEM_GROUPS_URL = "https://raw.communitydragon.org/latest/game/items.cdtb.bin.json"
+GROUPS_FILE = "item_groups.json"
 IMG = BASE + "/cdn/{version}/img"
 RUNE_IMG = BASE + "/cdn/img/"
 SHARD_IMG = "https://raw.communitydragon.org/latest/game/assets/perks/statmods/{name}.png"
@@ -99,6 +104,7 @@ class StaticData:
         self._style_slots: dict[int, list[set[int]]] = {}
         self._spells: dict[int, tuple[str, str]] = {}
         self._abilities: dict[str, list[tuple[str, str]] | None] = {}
+        self._groups: Groups = {}
 
     def load(self) -> bool:
         candidates: list[str] = []
@@ -116,8 +122,34 @@ class StaticData:
             if files is not None:
                 self._parse(*files, version=version)
                 self.version = version
+                self._groups = self._load_groups(version)
                 return True
         return False
+
+    def _load_groups(self, version: str) -> Groups:
+        """This patch's cached groups; else download them; else any older patch's (better than none)."""
+        path = self._dir / version / GROUPS_FILE
+        cached = [path] + sorted((p for p in self._dir.glob(f"*/{GROUPS_FILE}") if p != path),
+                                 key=lambda p: _version_tuple(p.parent.name), reverse=True)
+        if path.exists():
+            try:
+                return load_dump(path.read_bytes())
+            except (ValueError, TypeError, OSError):
+                pass
+        groups = parse_item_groups(self._fetch(ITEM_GROUPS_URL))
+        if groups:
+            _write_atomic(path, dump(groups))
+            return groups
+        for older in cached[1:]:
+            try:
+                return load_dump(older.read_bytes())
+            except (ValueError, TypeError, OSError):
+                continue
+        return {}
+
+    def item_conflicts(self, item: int, others) -> bool:
+        """True when the shop would lock `item` next to `others` (same one-only group). Never True without data."""
+        return conflicts(item, others, self._groups)
 
     def _files(self, version: str) -> list[bytes] | None:
         out = []

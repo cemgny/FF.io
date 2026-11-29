@@ -11,6 +11,8 @@ from tests.test_ddragon import FakeFetch
 
 RUNES = RunePage(8000, 8300, (8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001))
 LEE_BUILD = Build(64, "JUNGLE", 0.5, 1000, RUNES, (4, 11), (1101,), (6692, 3071, 6333), (3047,), ())
+# The same without Black Cleaver: nothing in its core shares the shop's "Last Whisper" group
+NO_LAST_WHISPER = Build(64, "JUNGLE", 0.5, 1000, RUNES, (4, 11), (1101,), (6692, 6333, 3053), (3047,), ())
 
 
 @pytest.fixture
@@ -64,7 +66,7 @@ def test_heavy_ad_gives_armor_and_steelcaps(static, rules):
 
 def test_armor_stackers_trigger_armor_pen(static, rules):
     enemies = [enemy("Malphite", ARMOR + FULL_AD[:1]), enemy("Leona", ARMOR + FULL_AD[:1])]
-    sugs = suggest(64, LEE_BUILD, (), enemies, static, rules)
+    sugs = suggest(64, NO_LAST_WHISPER, (), enemies, static, rules)
     assert any(s.item_id in (3036, 6694) and "armor" in s.reason for s in sugs)
 
 
@@ -90,7 +92,8 @@ def test_unknown_rule_items_are_skipped(static, tmp_path):
     data["items"]["anti_heal"]["ad"] = [999999, 3033]
     p = tmp_path / "rules.json"
     p.write_text(json.dumps(data), encoding="utf-8")
-    sugs = suggest(64, LEE_BUILD, (), [enemy("Soraka", FULL_AD), enemy("Aatrox", FULL_AD)], static, load_rules(p))
+    sugs = suggest(64, NO_LAST_WHISPER, (), [enemy("Soraka", FULL_AD), enemy("Aatrox", FULL_AD)], static,
+                   load_rules(p))
     assert sugs[0].item_id == 3033
 
 
@@ -103,3 +106,20 @@ def test_enemy_profile_damage_share(static, rules):
 def test_no_base_build_still_counters(static, rules):
     sugs = suggest(64, None, (), [enemy("Soraka", FULL_AD), enemy("Aatrox", FULL_AD)], static, rules)
     assert sugs and sugs[0].item_id in (3033, 6609)
+
+
+ARMOR_STACKERS = [enemy("Malphite", ARMOR + ARMOR + FULL_AD), enemy("Rammus", ARMOR + ARMOR + FULL_AD)]
+
+
+def test_no_counter_item_that_the_core_build_would_lock(static, rules):
+    # Lee's core has Black Cleaver; Lord Dominik's / Mortal Reminder share its "Last Whisper" group, so once
+    # Black Cleaver is bought the shop locks them: never suggest them next to it.
+    sugs = suggest(64, LEE_BUILD, (), ARMOR_STACKERS, static, rules)
+    assert not any(static.item_conflicts(s.item_id, {3071}) for s in sugs)
+
+
+def test_no_suggestion_locked_by_what_i_own(static, rules):
+    owned = (3053,)                                     # Sterak's Gage (Lifeline)
+    build = Build(64, "JUNGLE", 0.5, 1000, RUNES, (4, 11), (1101,), (6692, 6673, 6333), (3047,), ())
+    sugs = suggest(64, build, owned, [enemy("Zed"), enemy("Darius")], static, rules)
+    assert 6673 not in ids(sugs)                        # Shieldbow is Lifeline too: it would be locked
