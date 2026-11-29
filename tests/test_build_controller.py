@@ -107,3 +107,16 @@ def test_move_mode_keeps_the_panel_up_even_when_lol_is_not_in_front(static):
     c.set_move_mode(False, (0, 0, 2000, 1000))
     tick(c, game(), front=False)
     assert moves == [True, False] and panel.calls[-1] == []
+
+
+def test_move_mode_ends_by_itself_when_the_game_ends(static):
+    ended, panel = [], FakePanel()
+    panel.set_move_mode = lambda on: None
+    c = BuildController(Settings(), panel, static, FakeImages(), base_build_loader=lambda key, position: LEE,
+                        run_async=lambda fn: fn(), on_move_end=lambda: ended.append(1))
+    tick(c, game())
+    c.set_move_mode(True, (0, 0, 2000, 1000))
+    tick(c, game(), front=False)
+    assert ended == []
+    c.tick(GameSession(Settings()), None, 2.0, False)   # left the match: no game data any more
+    assert ended == [1]

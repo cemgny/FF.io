@@ -216,3 +216,32 @@ def test_keys_do_nothing_outside_move_mode(qtbot, tmp_path):
     x, y = w.x(), w.y()
     qtbot.keyClick(w, Qt.Key.Key_Right)
     assert (w.x(), w.y()) == (x, y)
+
+
+def _move_controller(ended):
+    from lolhelper.config import Settings
+    from lolhelper.objective_tiles import ObjectiveTilesController
+
+    tiles = FakeTiles()
+    tiles.set_move_mode = lambda on: None
+    return ObjectiveTilesController(Settings(), tiles, icons_loader=lambda: {}, on_move_end=lambda: ended.append(1))
+
+
+def test_move_mode_ends_by_itself_when_the_game_ends():
+    ended = []
+    c = _move_controller(ended)
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=101.0, lol_in_front=True)
+    c.set_move_mode(True, (0, 0, 2000, 1000))
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=102.0, lol_in_front=False)
+    assert ended == []
+    c.tick(FakeSession(None), None, now=103.0, lol_in_front=False)   # left the match
+    assert ended == [1]
+
+
+def test_move_mode_started_outside_a_game_stays_until_turned_off():
+    ended = []
+    c = _move_controller(ended)
+    c.set_move_mode(True, (0, 0, 2000, 1000))
+    for t in range(3):
+        c.tick(FakeSession(None), None, now=101.0 + t, lol_in_front=False)
+    assert ended == []

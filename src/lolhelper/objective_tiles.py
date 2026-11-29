@@ -234,8 +234,10 @@ def _start_thread(fn) -> None:
 class ObjectiveTilesController:
     """Decides when the tiles are shown and with which state; loads (and retries) the icons."""
 
-    def __init__(self, settings, tiles, icons_loader, run_async=_start_thread):
+    def __init__(self, settings, tiles, icons_loader, run_async=_start_thread, on_move_end=None):
         self._s = settings
+        self._on_move_end = on_move_end   # the app unchecks the tray item (which calls set_move_mode(False))
+        self._game_on = False
         self._tiles = tiles
         self._loader = icons_loader
         self._run = run_async
@@ -267,6 +269,13 @@ class ObjectiveTilesController:
 
     def tick(self, session, client, now: float, lol_in_front: bool) -> None:
         self._maybe_load(now)
+        game_on = session.state == "active"
+        game_ended, self._game_on = self._game_on and not game_on, game_on
+        if self.move_mode and game_ended:  # never leave dashed, focus-taking windows over the client after a match
+            if self._on_move_end is not None:
+                self._on_move_end()
+            else:
+                self.set_move_mode(False, client)
         snap = session.snapshot
         clock = session.game_clock(now)
         active = (self._s.objective_tiles_enabled and session.state == "active" and snap is not None

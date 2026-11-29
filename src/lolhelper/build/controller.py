@@ -21,9 +21,11 @@ class BuildController(QObject):
 
     def __init__(self, settings: Settings, panel, static, images,
                  base_build_loader: Callable[[str, str | None], object],
-                 run_async=_start_thread, rules: dict | None = None):
+                 run_async=_start_thread, rules: dict | None = None, on_move_end=None):
         super().__init__()
         self._s = settings
+        self._on_move_end = on_move_end   # the app unchecks the tray item (which calls set_move_mode(False))
+        self._game_on = False
         self._panel = panel
         self._static = static
         self._images = images
@@ -53,6 +55,13 @@ class BuildController(QObject):
         self._panel.set_move_mode(on)
 
     def tick(self, session, client, now: float, lol_in_front: bool) -> None:
+        game_on = session.state == "active"
+        game_ended, self._game_on = self._game_on and not game_on, game_on
+        if self._move_mode and game_ended:  # never leave a dashed, focus-taking panel over the client after a match
+            if self._on_move_end is not None:
+                self._on_move_end()
+            else:
+                self.set_move_mode(False, client)
         if self._move_mode:  # the user is dragging it into place: keep it up, whatever has focus
             self._panel.set_suggestions(self._suggestions, self._static, self._images)
             return

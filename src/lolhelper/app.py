@@ -178,6 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     tiles_window = ObjectiveTiles()
     objectives = ObjectiveTilesController(
         settings, tiles_window, icons_loader=lambda: {k: img_store.fetch(u) for k, u in OBJECTIVE_ICON_URLS.items()},
+        on_move_end=lambda: tray.move_objectives_action.setChecked(False),   # tray exists before the first tick
     )
 
     def save_tiles_position(bp: list[int]) -> None:
@@ -284,7 +285,8 @@ def main(argv: list[str] | None = None) -> int:
 
     build_panel = BuildPanel()
     builds = BuildController(settings, build_panel, static, img_store,
-                             base_build_loader=lambda key, position: role_build(key, position)[1])
+                             base_build_loader=lambda key, position: role_build(key, position)[1],
+                             on_move_end=lambda: tray.move_build_action.setChecked(False))
 
     def save_build_panel_position(bp: list[int]) -> None:
         settings.build_panel_bp = bp
