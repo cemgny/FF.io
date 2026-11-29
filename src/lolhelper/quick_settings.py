@@ -1,0 +1,236 @@
+"""In-game settings: a cogwheel left of the objective tiles opens the tray's switches on screen.
+
+The game keeps mouse clicks while it is in front, so clicks are read from the OS mouse state (read-only, like
+the Shift+drag watcher) instead of waiting for Qt events. A Shift+click is a drag, never a click here.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+
+from .objective_tiles import MARGIN, TILE_BG, clamp_into
+from .overlay import OverlayWindow
+
+GOLD = QColor(200, 170, 110)
+GOLD_BRIGHT = QColor(240, 210, 140)
+BORDER = QColor(120, 90, 40)
+TEXT = QColor(220, 224, 230)
+MUTED = QColor(120, 128, 138)
+ON = QColor(80, 200, 110)
+OFF = QColor(70, 76, 86)
+PANEL_BG = QColor(9, 13, 19, 238)
+GAP = 4
+
+
+def _gear_path(c: QPointF, r: float, teeth: int = 8) -> QPainterPath:
+    """A cogwheel outline: teeth around a ring, with a hole in the middle."""
+    path = QPainterPath()
+    inner, outer = r * 0.72, r
+    steps = teeth * 4
+    for k in range(steps + 1):
+        a = 2 * math.pi * k / steps
+        rad = outer if (k % 4) in (1, 2) else inner
+        p = QPointF(c.x() + rad * math.cos(a), c.y() + rad * math.sin(a))
+        path.moveTo(p) if k == 0 else path.lineTo(p)
+    path.closeSubpath()
+    hole = QPainterPath()
+    hole.addEllipse(c, r * 0.32, r * 0.32)
+    return path.subtracted(hole)
+
+
+class Gear(OverlayWindow):
+    def __init__(self):
+        super().__init__()
+        self._open = False
+        self.setFixedSize(26, 26)
+
+    def place_left_of(self, tiles_pos: tuple[int, int], tile_px: int, client) -> None:
+        size = max(16, round(tile_px * 0.6))
+        if size != self.width():
+            self.setFixedSize(size, size)
+        x = tiles_pos[0] - size - GAP
+        y = tiles_pos[1] + MARGIN + (tile_px - size) // 2
+        self.move(*clamp_into(client, x, y, size, size))
+
+    def set_open(self, on: bool) -> None:
+        if on != self._open:
+            self._open = on
+            self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        bg = QPainterPath()
+        bg.addRoundedRect(r, 4, 4)
+        p.fillPath(bg, TILE_BG)
+        p.setPen(QPen(GOLD if self._open else BORDER, 1.5))
+        p.drawPath(bg)
+        p.fillPath(_gear_path(r.center(), r.width() * 0.36), GOLD_BRIGHT if self._open else GOLD)
+        p.end()
+
+
+class SettingsPanel(OverlayWindow):
+    TITLE = "SETTINGS"
+
+    def __init__(self):
+        super().__init__()
+        self.items: list[tuple[str, bool]] = []
+        self._px = 44
+        self._resize()
+
+    def _row_h(self) -> int:
+        return max(18, round(self._px * 0.5))
+
+    def _title_h(self) -> int:
+        return max(16, round(self._px * 0.45))
+
+    def _resize(self) -> None:
+        w = max(180, round(self._px * 4.6))
+        self.setFixedSize(w, self._title_h() + len(self.items) * self._row_h() + 10)
+
+    def set_scale(self, tile_px: int) -> None:
+        if tile_px != self._px:
+            self._px = tile_px
+            self._resize()
+
+    def set_items(self, items: list[tuple[str, bool]]) -> None:
+        if items != self.items:
+            resize = len(items) != len(self.items)
+            self.items = list(items)
+            if resize:
+                self._resize()
+            self.update()
+
+    def row_rect(self, i: int) -> QRectF:
+        return QRectF(4, self._title_h() + 4 + i * self._row_h(), self.width() - 8, self._row_h())
+
+    def row_at(self, x: int, y: int) -> int | None:
+        """Row index under a screen point, or None."""
+        local = QPointF(x - self.x(), y - self.y())
+        for i in range(len(self.items)):
+            if self.row_rect(i).contains(local):
+                return i
+        return None
+
+    def place_above(self, anchor: tuple[int, int, int, int], client) -> None:
+        """Opens upward from the gear (below it is the game's item panel), kept on screen."""
+        left, top, _, _ = anchor
+        self.move(*clamp_into(client, left, top - self.height() - GAP, self.width(), self.height()))
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        bg = QPainterPath()
+        bg.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
+        p.fillPath(bg, PANEL_BG)
+        p.setPen(QPen(BORDER, 1.2))
+        p.drawPath(bg)
+        title = QFont("Segoe UI", weight=QFont.Weight.Bold)
+        title.setPixelSize(max(9, round(self._px * 0.22)))
+        title.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.5)
+        p.setFont(title)
+        p.setPen(GOLD)
+        p.drawText(QRectF(10, 4, self.width() - 20, self._title_h()), Qt.AlignmentFlag.AlignVCenter, self.TITLE)
+        font = QFont("Segoe UI", weight=QFont.Weight.DemiBold)
+        font.setPixelSize(max(10, round(self._px * 0.27)))
+        p.setFont(font)
+        for i, (label, on) in enumerate(self.items):
+            r = self.row_rect(i)
+            h = r.height() * 0.46
+            pill = QRectF(r.right() - 6 - h * 1.9, r.center().y() - h / 2, h * 1.9, h)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(ON if on else OFF)
+            p.drawRoundedRect(pill, h / 2, h / 2)
+            knob_x = pill.right() - h / 2 if on else pill.left() + h / 2
+            p.setBrush(QColor(245, 245, 245))
+            p.drawEllipse(QPointF(knob_x, pill.center().y()), h * 0.38, h * 0.38)
+            p.setPen(TEXT if on else MUTED)
+            p.drawText(r.adjusted(6, 0, -(pill.width() + 14), 0), Qt.AlignmentFlag.AlignVCenter, label)
+        p.end()
+
+
+class QuickSettings:
+    """Shows the gear while a game is in front; a click on it opens the panel, a click on a row flips that switch
+    (the tray's own action, so both stay in step), a click anywhere else closes the panel."""
+
+    def __init__(self, gear: Gear, panel: SettingsPanel, actions: Callable[[], list],
+                 read_input: Callable[[], tuple[bool, bool, tuple[int, int]]]):
+        self._gear, self._panel = gear, panel
+        self._actions = actions
+        self._read = read_input
+        self._was_down = False
+        self._active = False
+        self._client = None
+        self._row_top = 0   # top of the objective tiles row: the panel opens above all of it
+
+    @property
+    def is_open(self) -> bool:
+        return self._panel.isVisible()
+
+    def place(self, tiles_pos: tuple[int, int], tile_px: int, client) -> None:
+        self._client = client
+        self._row_top = tiles_pos[1]
+        self._gear.place_left_of(tiles_pos, tile_px, client)
+        self._panel.set_scale(tile_px)
+        if self.is_open:
+            self._panel.place_above(self._anchor(), client)
+
+    def set_active(self, on: bool) -> None:
+        """In a game with the game in front: show the gear; otherwise hide both."""
+        self._active = on
+        if on:
+            self._gear.show()
+        else:
+            self._close()
+            self._gear.hide()
+
+    def _gear_rect(self) -> tuple[int, int, int, int]:
+        g = self._gear
+        return g.x(), g.y(), g.x() + g.width(), g.y() + g.height()
+
+    def _anchor(self) -> tuple[int, int, int, int]:
+        l, t, r, b = self._gear_rect()
+        return l, min(t, self._row_top), r, b
+
+    def _refresh(self) -> None:
+        self._panel.set_items([(a.text(), a.isChecked()) for a in self._actions()])
+
+    def _open(self) -> None:
+        self._refresh()
+        self._panel.place_above(self._anchor(), self._client)
+        self._panel.show()
+        self._gear.set_open(True)
+
+    def _close(self) -> None:
+        self._panel.hide()
+        self._gear.set_open(False)
+
+    def tick(self) -> None:
+        shift, down, (x, y) = self._read()
+        pressed = down and not self._was_down
+        self._was_down = down
+        if self.is_open:
+            self._refresh()   # a switch flipped from the tray or a hotkey shows here too
+        if not pressed or shift or not self._active:
+            return
+        l, t, r, b = self._gear_rect()
+        if l <= x < r and t <= y < b:
+            self._close() if self.is_open else self._open()
+            return
+        if not self.is_open:
+            return
+        row = self._panel.row_at(x, y)
+        if row is not None:
+            actions = self._actions()
+            if row < len(actions):
+                actions[row].trigger()
+                self._refresh()
+            return
+        p = self._panel
+        if not (p.x() <= x < p.x() + p.width() and p.y() <= y < p.y() + p.height()):
+            self._close()

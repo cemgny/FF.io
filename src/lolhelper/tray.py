@@ -92,6 +92,12 @@ class LolTray(QSystemTrayIcon):
         self.sync()
         self.set_status("waiting")
 
+    def toggle_actions(self) -> list:
+        """The on/off switches, in menu order, for the in-game settings panel (no move modes, no Quit)."""
+        return [self.cursor_action, self.dragon_action, self.jungler_action, self.champ_action, self.sound_action,
+                self.objectives_action, self.lane_action, self.miss_action, self.dots_action,
+                self.jungler_sound_action, self.build_action]
+
     def sync(self) -> None:
         """Reflect the current state (e.g. after a hotkey toggled something)."""
         for action, value in (

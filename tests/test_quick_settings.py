@@ -1,0 +1,133 @@
+import pytest
+
+from lolhelper.quick_settings import Gear, QuickSettings, SettingsPanel
+
+CLIENT = (0, 0, 2560, 1440)
+TILES = (1500, 1180)   # objective tiles window top-left
+PX = 44
+
+
+class FakeAction:
+    def __init__(self, text, checked):
+        self._text, self._checked, self.triggered = text, checked, 0
+
+    def text(self):
+        return self._text
+
+    def isChecked(self):
+        return self._checked
+
+    def trigger(self):
+        self.triggered += 1
+        self._checked = not self._checked
+
+
+class FakeInput:
+    def __init__(self):
+        self.shift, self.down, self.pos = False, False, (0, 0)
+
+    def __call__(self):
+        return self.shift, self.down, self.pos
+
+
+def make(qtbot):
+    gear, panel = Gear(), SettingsPanel()
+    qtbot.addWidget(gear)
+    qtbot.addWidget(panel)
+    actions = [FakeAction("Dragon alerts", True), FakeAction("Sound", False), FakeAction("Build panel", True)]
+    inp = FakeInput()
+    qs = QuickSettings(gear, panel, lambda: actions, inp)
+    qs.place(TILES, PX, CLIENT)
+    qs.set_active(True)
+    return qs, gear, panel, actions, inp
+
+
+def click(qs, inp, pos, shift=False):
+    inp.shift, inp.pos, inp.down = shift, pos, False
+    qs.tick()
+    inp.down = True
+    qs.tick()
+    inp.down = False
+    qs.tick()
+
+
+def center(w):
+    return w.x() + w.width() // 2, w.y() + w.height() // 2
+
+
+def test_gear_sits_left_of_the_tiles_on_their_row(qtbot):
+    _, gear, _, _, _ = make(qtbot)
+    assert gear.isVisible() and gear.geometry().right() < TILES[0] and gear.y() >= TILES[1]
+    assert gear.y() + gear.height() <= TILES[1] + PX + 8
+
+
+def test_click_on_the_gear_opens_the_switches_and_again_closes(qtbot):
+    qs, gear, panel, actions, inp = make(qtbot)
+    click(qs, inp, center(gear))
+    assert panel.isVisible() and panel.items == [("Dragon alerts", True), ("Sound", False), ("Build panel", True)]
+    assert panel.geometry().bottom() < TILES[1]           # opens upward, above the whole tiles row
+    click(qs, inp, center(gear))
+    assert not panel.isVisible()
+
+
+def test_click_on_a_row_flips_that_switch_and_stays_open(qtbot):
+    qs, gear, panel, actions, inp = make(qtbot)
+    click(qs, inp, center(gear))
+    r = panel.row_rect(1)
+    click(qs, inp, (panel.x() + r.center().x(), panel.y() + r.center().y()))
+    assert actions[1].triggered == 1 and actions[0].triggered == actions[2].triggered == 0
+    assert panel.isVisible() and panel.items[1] == ("Sound", True)
+
+
+def test_click_elsewhere_closes_without_changing_anything(qtbot):
+    qs, gear, panel, actions, inp = make(qtbot)
+    click(qs, inp, center(gear))
+    click(qs, inp, (200, 200))
+    assert not panel.isVisible() and all(a.triggered == 0 for a in actions)
+
+
+def test_shift_click_is_a_drag_not_a_click(qtbot):
+    qs, gear, panel, _, inp = make(qtbot)
+    click(qs, inp, center(gear), shift=True)
+    assert not panel.isVisible()
+
+
+def test_holding_the_button_does_not_repeat(qtbot):
+    qs, gear, panel, actions, inp = make(qtbot)
+    click(qs, inp, center(gear))
+    r = panel.row_rect(0)
+    inp.pos, inp.down = (panel.x() + r.center().x(), panel.y() + r.center().y()), True
+    for _ in range(5):
+        qs.tick()
+    assert actions[0].triggered == 1
+
+
+def test_nothing_out_of_game_and_the_panel_closes(qtbot):
+    qs, gear, panel, actions, inp = make(qtbot)
+    click(qs, inp, center(gear))
+    qs.set_active(False)                                  # left the game / alt-tabbed
+    assert not gear.isVisible() and not panel.isVisible()
+    click(qs, inp, (gear.x() + 5, gear.y() + 5))
+    assert not panel.isVisible()
+
+
+def test_panel_stays_on_screen(qtbot):
+    qs, gear, panel, _, inp = make(qtbot)
+    qs.place((5, 30), PX, CLIENT)                         # tiles dragged to the top-left corner
+    click(qs, inp, center(gear))
+    g = panel.geometry()
+    assert g.left() >= 0 and g.top() >= 0 and g.right() < CLIENT[2] and g.bottom() < CLIENT[3]
+
+
+def test_tray_lists_its_switches_for_the_in_game_panel(qtbot):
+    from lolhelper.config import Settings
+    from lolhelper.tray import LolTray
+
+    class Lock:
+        enabled = False
+
+    tray = LolTray(Settings(), Lock(), on_quit=lambda: None, on_change=lambda: None)
+    texts = [a.text() for a in tray.toggle_actions()]
+    assert "Dragon alerts" in texts and "Build panel" in texts and "Lane status dots" in texts
+    assert not any(t.startswith("Move") for t in texts) and "Quit" not in texts
+    assert all(a.isCheckable() for a in tray.toggle_actions())

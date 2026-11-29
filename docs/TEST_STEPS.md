@@ -35,6 +35,9 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Overlay taşıma (Shift + sürükle):** oyun içinde **Shift basılıyken** kareleri / noktaları / lane göstergesini
       sol tıkla tutup sürükle → grup birlikte taşınır, bırakınca yeri kaydedilir. Build paneli de aynı şekilde.
       (Yedek yol: Tepsi → **Move objective timers** → sürükle veya ok tuşları, Enter ile kilitle.)
+- [ ] **Oyun içi ayarlar (⚙, yeni):** objektif karelerinin solundaki çark ikonuna tıkla → AYARLAR paneli yukarı açılır;
+      bir satıra tıklayınca o özellik açılır/kapanır (tepsi menüsüyle aynı anda güncellenir); çarka tekrar ya da
+      panel dışına tıklayınca kapanır. Alt-tab gerekmez.
 - [ ] **Objektif kareleri:** varsayılan yer item panelinin hemen üstü. Ejderha karesi saat yönünde açılan karartmayla
       geri sayıyor; 8:00'de böcek karesi "UP"; böceklerden sonra Herald, sonra Baron.
 - [ ] **Düşman durum noktaları (yeni):** karelerin hemen sağında **TOP · JNG · MID · BOT · SUP**, her birinin altında

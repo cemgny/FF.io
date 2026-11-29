@@ -39,6 +39,7 @@ from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, tile_size
 from .lane.controller import LaneController
 from .dragger import TICK_MS as DRAG_TICK_MS
 from .dragger import ShiftDrag, panel_target, tiles_group_target
+from .quick_settings import Gear, QuickSettings, SettingsPanel
 from .lane.dots import LaneDots
 from .lane.hud import LaneHud
 from .build.controller import BuildController
@@ -269,6 +270,11 @@ def main(argv: list[str] | None = None) -> int:
         lane.on_raw(session, now, lol_in_front=front, anchor=anchor)
         lane.tick(now)
         builds.tick(session, client, now, front)
+        in_game = client is not None and front and session.state == "active"
+        if client is not None:
+            quick.place(tiles_origin(client, settings.objective_tiles_pos),
+                        tile_size(client, settings.objective_tile_px), client)
+        quick.set_active(in_game)
 
     def role_build(champion_key: str, position: str | None):
         """(role, op.gg build for it): the position the game gave us, else the champion's main role.
@@ -325,8 +331,9 @@ def main(argv: list[str] | None = None) -> int:
     def drag_client():
         return lol_client_rect() or screen_rect()
 
+    gear, settings_panel = Gear(), SettingsPanel()   # in-game settings, left of the objective tiles
     shift_drag = ShiftDrag(
-        [tiles_group_target(settings, tiles_window, [lane_dots, lane_hud], drag_client, persist),
+        [tiles_group_target(settings, tiles_window, [lane_dots, lane_hud, gear], drag_client, persist),
          panel_target(settings, build_panel, drag_client, persist)],
         winutil.drag_input,
     )
@@ -334,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
                       on_move_objectives=move_objectives, on_move_build_panel=move_build_panel)
     tiles_window.finish_requested.connect(lambda: tray.move_objectives_action.setChecked(False))
+    quick = QuickSettings(gear, settings_panel, tray.toggle_actions, winutil.drag_input)
     build_panel.finish_requested.connect(lambda: tray.move_build_action.setChecked(False))
 
     def toggle_cursor_lock() -> None:
@@ -392,6 +400,7 @@ def main(argv: list[str] | None = None) -> int:
     objectives_timer.timeout.connect(tick_objectives)
     objectives_timer.start(OBJECTIVES_TICK_MS)
     drag_timer.timeout.connect(shift_drag.tick)
+    drag_timer.timeout.connect(quick.tick)
     drag_timer.start(DRAG_TICK_MS)
 
     poller.start()
