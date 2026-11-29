@@ -1,0 +1,38 @@
+{
+  "_about": "Counter-item rules for the in-game build panel. Champion names are Data Dragon keys; item ids are checked against the current patch at run time (missing or unpurchasable ids are skipped).",
+  "healers": ["Soraka", "Yuumi", "Aatrox", "Vladimir", "Sylas", "DrMundo", "Warwick", "Swain", "Briar", "Sona", "Nami",
+              "Fiddlesticks", "Olaf", "Illaoi", "Nasus", "Kayn", "Samira", "Volibear", "Renekton", "Seraphine", "Taric",
+              "Senna", "Milio", "Renata", "Aphelios", "Zac", "Belveth", "Viego", "Gwen", "Irelia", "Fiora", "Trundle",
+              "Udyr", "Maokai", "Kindred", "Nidalee", "Akshan", "Ivern", "Lulu", "Janna", "Karma", "Rakan"],
+  "hard_cc": ["Leona", "Nautilus", "Lissandra", "Sejuani", "Malzahar", "Amumu", "Morgana", "Alistar", "Rell", "Thresh",
+              "Blitzcrank", "Rammus", "Skarner", "Warwick", "Vi", "Maokai", "Zac", "Ashe", "Annie", "Neeko", "Pyke",
+              "Rakan", "Sion", "Chogath", "Poppy", "Galio", "Mordekaiser", "Nunu", "Jax", "Twisted Fate", "TwistedFate",
+              "Veigar", "Lux", "Xerath", "Zyra", "Sett", "Gragas", "JarvanIV", "Ornn", "Braum", "Taric", "Jhin",
+              "Elise", "Kennen", "Wukong", "MonkeyKing", "Shen", "Taliyah", "Seraphine", "Yone", "Yasuo"],
+  "lifesteal_tags": ["LifeSteal", "SpellVamp"],
+  "armor_tag": "Armor",
+  "ad_item_tags": ["Damage", "CriticalStrike", "AttackSpeed", "ArmorPenetration"],
+  "ap_item_tags": ["SpellDamage", "MagicPenetration"],
+  "developed_enemy_gold": 3000,
+  "heavy_ad_share": 0.65,
+  "heavy_ap_share": 0.35,
+  "lifesteal_items": 2,
+  "armor_items_per_stacker": 2,
+  "armor_stackers": 2,
+  "hard_cc_count": 3,
+  "fed_kill_lead": 4,
+  "items": {
+    "anti_heal": {"ad": [3033, 6609], "ap": [3165], "tank": [3075]},
+    "armor": {"ad": [6333, 3026], "ap": [3157], "tank": [3143, 3110]},
+    "mr": {"ad": [3156], "ap": [3102, 3157], "tank": [3065, 4401]},
+    "armor_pen": {"ad": [3036, 6694], "ap": [3135], "tank": []},
+    "boots_armor": 3047,
+    "boots_mr": 3111
+  },
+  "groups": {
+    "anti_heal": [3033, 6609, 3165, 3075],
+    "armor_pen": [3036, 6694, 3135],
+    "stasis": [3157, 3026],
+    "spellshield": [3102, 3814]
+  }
+}
