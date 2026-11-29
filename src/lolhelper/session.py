@@ -7,6 +7,7 @@ from .dragon import Alert, DragonAlerts
 from .snapshot import parse_snapshot
 
 NEW_GAME_BACKSTEP_S = 5.0
+MISSES_BEFORE_RESET = 6  # ~3 s at 0.5 s polling: one slow request must not cost an alert
 
 
 class GameSession:
@@ -14,6 +15,7 @@ class GameSession:
         self._settings = settings
         self._dragon = DragonAlerts(settings)
         self._last_game_time: float | None = None
+        self._misses = 0
         self.state = "waiting"
 
     def _reset(self) -> None:
@@ -23,9 +25,12 @@ class GameSession:
     def on_raw(self, raw: dict | None) -> list[Alert]:
         snap = parse_snapshot(raw) if raw is not None else None
         if snap is None:
-            self.state = "waiting"
-            self._reset()
+            self._misses += 1
+            if self.state != "active" or self._misses >= MISSES_BEFORE_RESET:
+                self.state = "waiting"
+                self._reset()
             return []
+        self._misses = 0
         if not snap.is_supported_mode:
             self.state = "unsupported"
             self._reset()

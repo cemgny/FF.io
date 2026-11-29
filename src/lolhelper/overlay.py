@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QWidget
 
 from .dragon import Alert
 
-COUNTDOWN_MS = 1100
+COUNTDOWN_MS = 1600  # longer than the worst gap between polls; the next number replaces it anyway
 TEXT_Y = 0.30          # text baseline area, as a fraction of the overlay height
 FONT_HEIGHT = 0.08     # font pixel height, as a fraction of the overlay height
 COUNTDOWN_SCALE = 1.3

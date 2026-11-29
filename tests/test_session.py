@@ -32,11 +32,21 @@ def test_new_game_resets_dragon_alerts():
     assert g.on_raw(raw(241)) == [Alert("EJDERHA 60 SN", "big")]
 
 
-def test_api_gap_resets_dragon_alerts():
+def test_long_api_gap_resets_dragon_alerts():
     g = GameSession(Settings())
     g.on_raw(raw(235))
-    g.on_raw(None)
+    for _ in range(6):  # ~3 s of no answers at 0.5 s polling
+        g.on_raw(None)
+    assert g.state == "waiting"
     assert g.on_raw(raw(241)) == []  # first update after the gap only rebases
+
+
+def test_single_missed_poll_keeps_the_next_alert():
+    g = GameSession(Settings())
+    g.on_raw(raw(240.3 - 0.5))
+    g.on_raw(None)  # one request timed out
+    assert g.state == "active"
+    assert g.on_raw(raw(240.8)) == [Alert("EJDERHA 60 SN", "big")]
 
 
 def test_disabled_dragon_alerts_return_nothing():

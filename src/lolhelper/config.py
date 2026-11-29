@@ -1,10 +1,16 @@
-"""User settings: one hand-editable JSON file next to the app."""
+"""User settings: one hand-editable JSON file next to the app.
+
+The file belongs to the user. We never overwrite a file we could not parse, we
+keep keys we do not know, and we only write back the fields that changed.
+"""
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import json
 import logging
+import os
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,57 +33,118 @@ class Settings:
     hotkey_dragon: str = "ctrl+alt+d"
 
 
+# Smallest sensible value per numeric field; anything lower falls back to the default.
+_MINIMUMS: dict[str, float] = {
+    "dragon_thresholds": 1,
+    "dragon_countdown_from": 0,
+    "first_dragon_spawn_s": 1,
+    "dragon_respawn_s": 1,
+    "elder_respawn_s": 1,
+    "poll_interval_s": 0.1,
+    "alert_duration_ms": 200,
+}
+
+
 def settings_path() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).parent / "settings.json"
     return Path(__file__).resolve().parents[2] / "settings.json"
 
 
-def _valid(value: object, default: object) -> bool:
+def _is_int(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _valid(name: str, value: object, default: object) -> bool:
+    minimum = _MINIMUMS.get(name)
     if isinstance(default, bool):
         return isinstance(value, bool)
     if isinstance(default, int):
-        return isinstance(value, int) and not isinstance(value, bool)
+        return _is_int(value) and (minimum is None or value >= minimum)
     if isinstance(default, float):
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
+        return (_is_int(value) or isinstance(value, float)) and (minimum is None or value >= minimum)
     if isinstance(default, str):
         return isinstance(value, str)
     if isinstance(default, list):
         return isinstance(value, list) and all(
-            isinstance(v, int) and not isinstance(v, bool) for v in value
+            _is_int(v) and (minimum is None or v >= minimum) for v in value
         )
     return False
 
 
-def load_settings(path: Path) -> Settings:
+def _settings_from(data: dict) -> Settings:
     defaults = Settings()
-    if not path.exists():
-        save_settings(defaults, path)
-        return defaults
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        log.warning("settings file unreadable (%s); using defaults, file left untouched", exc)
-        return defaults
-    if not isinstance(data, dict):
-        log.warning("settings file is not a JSON object; using defaults")
-        return defaults
-
     values = {}
     for f in dataclasses.fields(Settings):
-        default = getattr(defaults, f.name)
         if f.name not in data:
             continue
+        default = getattr(defaults, f.name)
         value = data[f.name]
-        if _valid(value, default):
+        if _valid(f.name, value, default):
             values[f.name] = float(value) if isinstance(default, float) else value
         else:
             log.warning("setting %r has invalid value %r; using default %r", f.name, value, default)
     return Settings(**values)
 
 
+def _write_json(path: Path, data: dict) -> bool:
+    try:
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+        return True
+    except OSError as exc:
+        log.warning("could not write settings to %s: %s", path, exc)
+        return False
+
+
+class SettingsStore:
+    def __init__(self, path: Path):
+        self._path = Path(path)
+        self._raw: dict = {}
+        self._writable = True
+        self._loaded = Settings()
+
+    def load(self) -> Settings:
+        if not self._path.exists():
+            self._raw = dataclasses.asdict(Settings())
+            _write_json(self._path, self._raw)
+            self._writable = True
+            self._loaded = Settings()
+            return Settings()
+        try:
+            data = json.loads(self._path.read_text(encoding="utf-8-sig"))
+            if not isinstance(data, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as exc:
+            log.warning("settings file unreadable (%s); using defaults, the file will not be modified", exc)
+            self._writable = False
+            self._loaded = Settings()
+            return Settings()
+        self._raw = data
+        self._writable = True
+        self._loaded = _settings_from(data)
+        return copy.deepcopy(self._loaded)
+
+    def save(self, settings: Settings) -> None:
+        if not self._writable:
+            log.warning("settings file could not be parsed earlier; not saving changes")
+            return
+        changed = {
+            f.name: getattr(settings, f.name)
+            for f in dataclasses.fields(Settings)
+            if getattr(settings, f.name) != getattr(self._loaded, f.name)
+        }
+        if not changed:
+            return
+        self._raw.update(copy.deepcopy(changed))
+        if _write_json(self._path, self._raw):
+            self._loaded = copy.deepcopy(settings)
+
+
+def load_settings(path: Path) -> Settings:
+    return SettingsStore(path).load()
+
+
 def save_settings(settings: Settings, path: Path) -> None:
-    path.write_text(
-        json.dumps(dataclasses.asdict(settings), indent=2, ensure_ascii=False),
-        encoding="utf-8",
-    )
+    _write_json(Path(path), dataclasses.asdict(settings))

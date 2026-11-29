@@ -20,6 +20,15 @@ def test_countdown_replaces_text(qtbot):
     assert o.current_text == "EJDERHA 2"
 
 
+def test_countdown_survives_a_slow_poll(qtbot):
+    o = AlertOverlay()
+    qtbot.addWidget(o)
+    o.place_on((0, 0, 800, 450))
+    o.show_alert(Alert("EJDERHA 3", "countdown"), 2500)
+    qtbot.wait(1300)  # two 0.5 s polls plus fetch time can be ~1.2 s apart
+    assert o.current_text == "EJDERHA 3"
+
+
 def test_place_on_sets_geometry(qtbot):
     o = AlertOverlay()
     qtbot.addWidget(o)

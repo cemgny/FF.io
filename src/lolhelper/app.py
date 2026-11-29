@@ -8,14 +8,17 @@ import logging
 import os
 import sys
 import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QThread, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from . import winutil
-from .config import load_settings, save_settings, settings_path
+from .config import SettingsStore, settings_path
 from .cursorlock import CursorLock
+from .dragon import Alert
 from .hotkeys import HotkeyManager
 from .liveclient import LiveClientSource, ReplaySource, SnapshotSource
 from .overlay import AlertOverlay
@@ -24,6 +27,7 @@ from .tray import build_tray
 
 log = logging.getLogger("lolhelper")
 CURSOR_TICK_MS = 100
+TOGGLE_FEEDBACK_MS = 1500
 
 
 class Poller(QThread):
@@ -37,11 +41,30 @@ class Poller(QThread):
 
     def run(self) -> None:
         while not self._stop.is_set():
+            started = time.monotonic()
             self.raw.emit(self._source.fetch())
-            self._stop.wait(self._interval)
+            self._stop.wait(poll_wait(self._interval, time.monotonic() - started))
 
     def stop(self) -> None:
         self._stop.set()
+
+
+def poll_wait(interval_s: float, elapsed_s: float) -> float:
+    """Sleep that keeps polls on a fixed rate, so countdown seconds arrive evenly."""
+    return round(max(0.0, interval_s - elapsed_s), 6)
+
+
+def safe_shutdown(*steps: Callable[[], object]) -> None:
+    """Run every shutdown step even if an earlier one fails (e.g. settings disk error)."""
+    for step in steps:
+        try:
+            step()
+        except Exception:  # noqa: BLE001 - shutdown must always reach app.quit()
+            log.exception("shutdown step failed")
+
+
+def toggle_alert(label: str, enabled: bool) -> Alert:
+    return Alert(f"{label} {'AÇIK' if enabled else 'KAPALI'}", "big")
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
@@ -61,11 +84,11 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication(sys.argv[:1])
     app.setQuitOnLastWindowClosed(False)
 
-    path = settings_path()
-    settings = load_settings(path)
+    store = SettingsStore(settings_path())
+    settings = store.load()
 
     def persist() -> None:
-        save_settings(settings, path)
+        store.save(settings)
 
     if args.replay:
         source: SnapshotSource = ReplaySource(args.replay)
@@ -82,13 +105,18 @@ def main(argv: list[str] | None = None) -> int:
     poller = Poller(source, interval)
     hotkeys = HotkeyManager()
 
+    cursor_timer = QTimer()
+
     def quit_app() -> None:
-        poller.stop()
-        poller.wait(2000)
-        cursor_lock.release()
-        hotkeys.unregister_all()
-        persist()
-        app.quit()
+        safe_shutdown(
+            cursor_timer.stop,  # first, so nothing re-clips the cursor during shutdown
+            cursor_lock.release,
+            poller.stop,
+            lambda: poller.wait(2000),
+            hotkeys.unregister_all,
+            persist,
+            app.quit,
+        )
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist)
 
@@ -96,11 +124,13 @@ def main(argv: list[str] | None = None) -> int:
         settings.cursor_lock_enabled = cursor_lock.toggle()
         tray.sync()
         persist()
+        overlay.show_alert(toggle_alert("İMLEÇ KİLİDİ", settings.cursor_lock_enabled), TOGGLE_FEEDBACK_MS)
 
     def toggle_dragon() -> None:
         settings.dragon_alerts_enabled = not settings.dragon_alerts_enabled
         tray.sync()
         persist()
+        overlay.show_alert(toggle_alert("EJDERHA UYARILARI", settings.dragon_alerts_enabled), TOGGLE_FEEDBACK_MS)
 
     app.installNativeEventFilter(hotkeys)
     for spec, callback in (
@@ -124,7 +154,6 @@ def main(argv: list[str] | None = None) -> int:
             overlay.show_alert(alert, settings.alert_duration_ms)
 
     poller.raw.connect(on_raw)
-    cursor_timer = QTimer()
     cursor_timer.timeout.connect(cursor_lock.tick)
     cursor_timer.start(CURSOR_TICK_MS)
 

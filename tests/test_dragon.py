@@ -26,10 +26,30 @@ def test_after_elder_kill_next_is_elder_again():
     assert st.is_elder and st.next_spawn == 2360
 
 
-def test_unknown_killer_counts_for_respawn_not_soul():
-    kills = [(400, "A1"), (800, "A2"), (1200, "A3"), (1600, "??")]
+def test_unknown_killer_counts_for_respawn_when_soul_is_not_in_question():
+    kills = [(400, "A1"), (800, "B1"), (1600, "??")]
     st = compute_dragon_state(snap(1700, kills=kills), Settings())
     assert not st.is_elder and st.next_spawn == 1900
+
+
+def test_unknown_killer_that_could_complete_a_soul_is_uncertain():
+    kills = [(400, "A1"), (800, "A2"), (1200, "A3"), (1600, "??")]
+    assert compute_dragon_state(snap(1700, kills=kills), Settings()) is None
+
+
+def test_any_elder_kill_means_elder_next_even_with_unknown_killers():
+    kills = [(400, "??"), (800, "??"), (1200, "??"), (1600, "??"), (2000, "??", "Elder")]
+    st = compute_dragon_state(snap(2100, kills=kills), Settings())
+    assert st.is_elder and st.next_spawn == 2360
+
+
+def test_uncertain_state_raises_no_alerts():
+    kills = [(400, "A1"), (800, "A2"), (1200, "A3"), (1600, "??")]
+    a = DragonAlerts(Settings())
+    texts = []
+    for t in range(1830, 1970):
+        texts += [x.text for x in a.update(snap(t, kills=kills))]
+    assert texts == []
 
 
 def test_threshold_sequence():
