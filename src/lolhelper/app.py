@@ -33,6 +33,8 @@ from .minimap.icons import IconStore
 from .minimap.overlay import MinimapOverlay
 from .minimap.tracker import JunglerTracker
 from .minimap.worker import VisionWorker
+from .objective_tiles import ICON_URLS as OBJECTIVE_ICON_URLS
+from .objective_tiles import ObjectiveTiles, ObjectiveTilesController
 from .overlay import AlertOverlay
 from .session import GameSession
 from .sound import AlertSound
@@ -41,6 +43,7 @@ from .tray import build_tray
 log = logging.getLogger("lolhelper")
 CURSOR_TICK_MS = 100
 MINIMAP_TICK_MS = 200
+OBJECTIVES_TICK_MS = 250
 TOGGLE_FEEDBACK_MS = 1500
 
 
@@ -135,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     lcu_worker = LcuWorker(lcu)
     champ_panel = ChampSelectPanel()
     cache = settings_path().parent / "cache"
+    img_store = ImageStore(cache / "img")
 
     def place_champ_panel(panel) -> None:
         hwnd = winutil.find_client_window()
@@ -151,20 +155,33 @@ def main(argv: list[str] | None = None) -> int:
     champ = ChampSelectController(
         settings, persist, lcu, StaticData(cache / "ddragon"),
         lambda version: StatsService(cache / "stats", version, settings.stats_tier),
-        champ_panel, place=place_champ_panel, images=ImageStore(cache / "img"),
+        champ_panel, place=place_champ_panel, images=img_store,
     )
     lcu_worker.changed.connect(champ.on_lcu)
     champ_panel.import_all.connect(champ.on_import_all)
     champ_panel.page_chosen.connect(champ.on_page_chosen)
 
+    tiles_window = ObjectiveTiles()
+    objectives = ObjectiveTilesController(
+        settings, tiles_window, icons_loader=lambda: {k: img_store.fetch(u) for k, u in OBJECTIVE_ICON_URLS.items()},
+    )
+
+    def save_tiles_position(bp: list[int]) -> None:
+        settings.objective_tiles_bp = bp
+        persist()
+
+    tiles_window.moved.connect(save_tiles_position)
+
     cursor_timer = QTimer()
     minimap_timer = QTimer()
+    objectives_timer = QTimer()
 
     def quit_app() -> None:
         safe_shutdown(
             cursor_timer.stop,  # first, so nothing re-clips the cursor during shutdown
             cursor_lock.release,
             minimap_timer.stop,
+            objectives_timer.stop,
             poller.stop,
             vision.stop,
             lcu_worker.stop,
@@ -204,7 +221,20 @@ def main(argv: list[str] | None = None) -> int:
         calibration["window"] = win
         win.show()
 
-    tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration)
+    def screen_rect():
+        g = app.primaryScreen().geometry()
+        return (g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
+
+    def move_objectives(on: bool) -> None:
+        objectives.set_move_mode(on, lol_client_rect() or screen_rect())
+
+    def tick_objectives() -> None:
+        hwnd = winutil.find_lol_window()
+        client = winutil.get_client_rect(hwnd) if hwnd else None
+        objectives.tick(session, client, time.monotonic(), lol_in_front=bool(hwnd) and winutil.foreground_window() == hwnd)
+
+    tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
+                      on_move_objectives=move_objectives)
 
     def toggle_cursor_lock() -> None:
         settings.cursor_lock_enabled = cursor_lock.toggle()
@@ -254,6 +284,8 @@ def main(argv: list[str] | None = None) -> int:
     cursor_timer.start(CURSOR_TICK_MS)
     minimap_timer.timeout.connect(lambda: minimap.tick(time.monotonic()))
     minimap_timer.start(MINIMAP_TICK_MS)
+    objectives_timer.timeout.connect(tick_objectives)
+    objectives_timer.start(OBJECTIVES_TICK_MS)
 
     poller.start()
     vision.start()

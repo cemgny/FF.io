@@ -3,6 +3,7 @@ cooldown sweep. Click-through, except in "move" mode where the user drags them i
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
@@ -10,7 +11,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 
 from . import winutil
 from .minimap.geometry import Rect, bp_from_rect
-from .objectives import ObjectiveState, format_remaining
+from .objectives import ObjectiveState, format_remaining, objective_tiles
 from .overlay import OverlayWindow, _native_windows, draw_outlined_text
 
 CDN = "https://raw.communitydragon.org/latest/game/assets/ux"
@@ -161,3 +162,63 @@ class ObjectiveTiles(OverlayWindow):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(border, 2 if st.status == "up" else 1.5))
         p.drawPath(path)
+
+
+ICON_RETRY_S = 30.0
+
+
+def _start_thread(fn) -> None:
+    import threading
+
+    threading.Thread(target=fn, name="objective-icons", daemon=True).start()
+
+
+class ObjectiveTilesController:
+    """Decides when the tiles are shown and with which state; loads (and retries) the icons."""
+
+    def __init__(self, settings, tiles, icons_loader, run_async=_start_thread):
+        self._s = settings
+        self._tiles = tiles
+        self._loader = icons_loader
+        self._run = run_async
+        self._icons: dict = {}
+        self._loading = False
+        self._next_load = 0.0
+        self.move_mode = False
+
+    def _maybe_load(self, now: float) -> None:
+        complete = bool(self._icons) and all(self._icons.values())
+        if complete or self._loading or now < self._next_load:
+            return
+        self._loading = True
+
+        def work() -> None:
+            try:
+                self._icons = dict(self._loader())  # one atomic swap; never mutated afterwards
+            finally:
+                self._loading = False
+
+        self._next_load = now + ICON_RETRY_S
+        self._run(work)
+
+    def set_move_mode(self, on: bool, client) -> None:
+        self.move_mode = on
+        if client is not None:
+            self._tiles.place(client, self._s.objective_tiles_bp, self._s.objective_tile_px)
+        self._tiles.set_move_mode(on)
+
+    def tick(self, session, client, now: float, lol_in_front: bool) -> None:
+        self._maybe_load(now)
+        snap = session.snapshot
+        clock = session.game_clock(now)
+        active = (self._s.objective_tiles_enabled and session.state == "active" and snap is not None
+                  and client is not None and clock is not None)
+        if self.move_mode:
+            states = objective_tiles(replace(snap, game_time=clock), self._s) if active else None
+            self._tiles.set_states(states, self._icons)
+            return
+        if not active or not lol_in_front:
+            self._tiles.set_states(None, {})
+            return
+        self._tiles.place(client, self._s.objective_tiles_bp, self._s.objective_tile_px)
+        self._tiles.set_states(objective_tiles(replace(snap, game_time=clock), self._s), self._icons)

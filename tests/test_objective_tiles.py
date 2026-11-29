@@ -81,3 +81,68 @@ def test_move_mode_drag_saves_bp(qtbot, tmp_path):
         w.set_move_mode(False)
     assert blocker.args[0] == [5500, 7500]
     assert w.windowFlags() & Qt.WindowType.WindowTransparentForInput
+
+
+class FakeTiles:
+    def __init__(self):
+        self.states, self.placed, self.move = [], [], False
+
+    def set_states(self, states, icons):
+        self.states.append(states)
+
+    def place(self, client, bp, px):
+        self.placed.append((client, list(bp), px))
+
+
+class FakeSession:
+    def __init__(self, raw_game_time=None):
+        from lolhelper.snapshot import parse_snapshot
+        from tests.helpers import raw
+
+        self.snapshot = parse_snapshot(raw(raw_game_time)) if raw_game_time is not None else None
+        self.state = "active" if self.snapshot else "waiting"
+
+    def game_clock(self, now):
+        return None if self.snapshot is None else self.snapshot.game_time + (now - 100.0)
+
+
+def test_controller_shows_states_only_in_game_and_in_front():
+    from lolhelper.config import Settings
+    from lolhelper.objective_tiles import ObjectiveTilesController
+
+    tiles = FakeTiles()
+    c = ObjectiveTilesController(Settings(), tiles, icons_loader=lambda: {})
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=101.0, lol_in_front=True)
+    assert tiles.states[-1][0].remaining == 59  # extrapolated by the game clock
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=101.0, lol_in_front=False)
+    assert tiles.states[-1] is None
+    c.tick(FakeSession(None), None, now=101.0, lol_in_front=True)
+    assert tiles.states[-1] is None
+
+
+def test_controller_respects_disabled_setting():
+    from lolhelper.config import Settings
+    from lolhelper.objective_tiles import ObjectiveTilesController
+
+    tiles = FakeTiles()
+    c = ObjectiveTilesController(Settings(objective_tiles_enabled=False), tiles, icons_loader=lambda: {})
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=100.0, lol_in_front=True)
+    assert tiles.states[-1] is None
+
+
+def test_controller_retries_missing_icons():
+    from lolhelper.config import Settings
+    from lolhelper.objective_tiles import ObjectiveTilesController
+
+    calls = []
+
+    def loader():
+        calls.append(1)
+        return {"dragon": None} if len(calls) == 1 else {"dragon": "p"}
+
+    c = ObjectiveTilesController(Settings(), FakeTiles(), icons_loader=loader, run_async=lambda fn: fn())
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=100.0, lol_in_front=True)
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=110.0, lol_in_front=True)
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=131.0, lol_in_front=True)
+    c.tick(FakeSession(240), (0, 0, 2000, 1000), now=170.0, lol_in_front=True)
+    assert len(calls) == 2  # retried once after 30 s, then complete
