@@ -128,3 +128,13 @@ def test_worker_attaches_the_map_of_the_lobby(qtbot):
     w.changed.connect(lambda phase, sess: seen.append(sess))
     w.step()
     assert seen[-1]["_mapId"] == 12
+
+
+def test_configured_folder_is_checked_before_any_process_scan(tmp_path, monkeypatch):
+    import psutil
+
+    (tmp_path / "lockfile").write_text("LeagueClient:1:5000:a:https", encoding="utf-8")
+    monkeypatch.setattr(psutil, "process_iter", lambda *a, **k: (_ for _ in ()).throw(AssertionError("scanned")))
+    from lolhelper.champselect.lcu import find_lockfile
+
+    assert find_lockfile(str(tmp_path)) == tmp_path / "lockfile"

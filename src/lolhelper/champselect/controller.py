@@ -53,6 +53,7 @@ class ChampSelectController(QObject):
         self._computing = False
         self._reload_static = True
         self._phase = "None"
+        self._client_front = True
         self._view_ready.connect(self._on_view)
         self._view_failed.connect(self._on_view_failed)
         self._choices_ready.connect(self._on_choices)
@@ -133,7 +134,18 @@ class ChampSelectController(QObject):
             return
         self._panel.show_view(self._view, self._static, self._images, self._choices, self._status)
         self._place(self._panel)
-        self._panel.show()
+        if self._client_front:
+            self._panel.show()
+
+    def on_focus(self, client_in_front: bool) -> None:
+        """The panel belongs to the client: hide it while another program is in front."""
+        if client_in_front == self._client_front:
+            return
+        self._client_front = client_in_front
+        if not client_in_front:
+            self._panel.hide()
+        elif self._view is not None and self._state is not None:
+            self._refresh()
 
     # ---- clicks -> client writes -------------------------------------------------------
     def on_import_all(self) -> None:

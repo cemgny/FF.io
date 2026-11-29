@@ -11,7 +11,12 @@ import wave
 from collections.abc import Callable
 from pathlib import Path
 
+import logging
+
 from .dragon import Alert
+from .fileutil import atomic_write
+
+log = logging.getLogger(__name__)
 
 RATE = 44100
 TICK_FROM = 3
@@ -42,14 +47,17 @@ def _samples(kind: str) -> list[float]:
 
 
 def make_wav(path: Path, kind: str) -> Path:
+    import io
+
     path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
     frames = b"".join(struct.pack("<h", int(max(-1.0, min(1.0, s)) * 0.8 * 32767)) for s in _samples(kind))
-    with wave.open(str(path), "wb") as w:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes(frames)
+    atomic_write(path, buf.getvalue())
     return path
 
 
@@ -77,11 +85,24 @@ class AlertSound:
         self._dir = Path(cache_dir)
         self._play = play or QtPlayer()
 
+    def prepare(self) -> None:
+        """Write the sound files once at start-up (never on the GUI thread mid-game)."""
+        for kind in ("chime", "tick"):
+            path = self._dir / f"{kind}.wav"
+            if not path.exists():
+                try:
+                    make_wav(path, kind)
+                except OSError as exc:
+                    log.warning("could not prepare %s: %s", path, exc)
+
     def play(self, alert: Alert, enabled: bool, volume: int) -> None:
         kind = sound_for(alert)
         if not enabled or kind is None:
             return
         path = self._dir / f"{kind}.wav"
-        if not path.exists():
-            make_wav(path, kind)
-        self._play(path, max(0, min(100, volume)) / 100)
+        try:
+            if not path.exists():
+                make_wav(path, kind)
+            self._play(path, max(0, min(100, volume)) / 100)
+        except Exception as exc:  # noqa: BLE001 - a sound problem must never break the game loop
+            log.warning("could not play %s: %s", kind, exc)

@@ -42,24 +42,23 @@ def parse_lockfile(text: str) -> Lockfile | None:
 
 
 def find_lockfile(league_dir: str = "") -> Path | None:
-    dirs: list[Path] = [Path(league_dir)] if league_dir else []
+    """Configured folder, then the usual install folders; only then look for the running client process."""
+    for d in ([Path(league_dir)] if league_dir else []) + DEFAULT_DIRS:
+        lf = d / "lockfile"
+        if lf.exists():
+            return lf
     try:
         import psutil
 
         for proc in psutil.process_iter(["name"]):
             if (proc.info.get("name") or "").lower() == CLIENT_EXE:
                 try:
-                    dirs.append(Path(proc.exe()).parent)
+                    lf = Path(proc.exe()).parent / "lockfile"
                 except (psutil.Error, OSError):
-                    pass
-                break
+                    return None
+                return lf if lf.exists() else None
     except ImportError:
         pass
-    dirs += DEFAULT_DIRS
-    for d in dirs:
-        lf = d / "lockfile"
-        if lf.exists():
-            return lf
     return None
 
 
@@ -69,6 +68,7 @@ class LcuClient:
         self._locate = locate
         self._session = session_factory()
         self._lock: Lockfile | None = None
+        self._mutex = threading.Lock()  # the poll thread and import threads share one HTTP session
 
     def _load_lockfile(self) -> Lockfile | None:
         path = self._locate()
@@ -101,6 +101,10 @@ class LcuClient:
         return resp.status_code, data
 
     def request(self, method: str, path: str, json: object = None) -> tuple[int, object | None]:
+        with self._mutex:
+            return self._request(method, path, json)
+
+    def _request(self, method: str, path: str, json: object = None) -> tuple[int, object | None]:
         if self._lock is None:
             self._lock = self._load_lockfile()
         result = self._send(method, path, json)

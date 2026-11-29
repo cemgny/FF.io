@@ -96,6 +96,23 @@ def make_click_through(hwnd: int) -> None:
     _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style)
 
 
+_user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+_user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+
+
+def window_pid(hwnd: int) -> int:
+    pid = wintypes.DWORD(0)
+    if hwnd:
+        _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return int(pid.value)
+
+
+def set_no_activate(hwnd: int) -> None:
+    """Clicks on this window do not take focus away from the window behind it."""
+    style = _user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+    _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
+
+
 def set_click_through(hwnd: int, enabled: bool) -> None:
     """Turn mouse pass-through on/off for one of our overlay windows (move mode)."""
     style = _user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)

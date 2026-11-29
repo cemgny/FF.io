@@ -45,7 +45,7 @@
 - **Item sets:** Only sets whose `uid` starts with `lolhelper-` are added or replaced. All other item sets are sent back unchanged.
 - **Build choice:** Among options with `pick_rate >= 0.05`, the highest win rate (`win/play`) wins. If none qualifies, the most played option is used.
 - **Counters:** Only champions with at least `max(150, 2% of the enemy's total counter games)` games against the enemy are considered. They are ranked by the enemy's win rate against them, ascending, and the top 5 are shown.
-- **Network:** Only `lol-api-champion.op.gg`, `ddragon.leagueoflegends.com` and the local LCU are contacted. The User-Agent for op.gg/ddragon is `lolhelper`. No user data goes into any URL; region is a fixed `global` and tier comes from settings.
+- **Network:** Only `lol-api-champion.op.gg`, `ddragon.leagueoflegends.com`, `raw.communitydragon.org` (stat-shard and objective icons, added with the icon UI) and the local LCU are contacted. The User-Agent for op.gg/ddragon is `lolhelper`. No user data goes into any URL; region is a fixed `global` and tier comes from settings.
 - **Caching:** op.gg responses are cached in `cache/stats/<ddragon-version>/` and refreshed after 6 h. Data Dragon files are cached in `cache/ddragon/<version>/`. When offline, the last cache is used and the panel says `(eski veri)`.
 - **New settings:**
   - `rune_page_id: int = 0` (0 means unset)

@@ -36,3 +36,12 @@ def test_alert_sound_plays_and_respects_settings(tmp_path):
     s.play(Alert("DRAGON 2", "countdown"), enabled=True, volume=70)
     s.play(Alert("DRAGON IN 30s", "big"), enabled=False, volume=70)
     assert player.played == ["chime.wav", "tick.wav"] and player.volume == 0.7
+
+
+def test_prepare_writes_both_sounds_and_play_never_raises(tmp_path):
+    s = AlertSound(tmp_path, play=FakePlayer())
+    s.prepare()
+    assert (tmp_path / "chime.wav").exists() and (tmp_path / "tick.wav").exists()
+    (tmp_path / "blocked").write_text("a file, not a folder")
+    broken = AlertSound(tmp_path / "blocked" / "sounds", play=FakePlayer())
+    broken.play(Alert("DRAGON IN 60s", "big"), enabled=True, volume=70)  # must not raise

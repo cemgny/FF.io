@@ -75,3 +75,16 @@ def test_no_champion_means_no_build():
     stats = FakeStats()
     v = build_view(parse_session(raw), stats)
     assert v.build is None and not [c for c in stats.calls if c[0] == "build"]
+
+
+def test_counters_skip_banned_and_picked_champions():
+    raw = load("session_pick.json")
+    raw["bans"] = {"myTeamBans": [203], "theirTeamBans": []}
+    raw["myTeam"][0]["championId"] = 59  # an ally already has Jarvan
+
+    class Stats(FakeStats):
+        def counters_against(self, enemy, pos, limit=5):
+            return [Counter(203, 0.44, 900), Counter(59, 0.45, 900), Counter(11, 0.46, 900)]
+
+    v = build_view(parse_session(raw), Stats(role_rates={(104, "JUNGLE"): 0.9}))
+    assert [c.champion_id for c in v.counters] == [11]

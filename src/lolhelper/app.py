@@ -117,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     session = GameSession(settings)
     overlay = AlertOverlay()
     sound = AlertSound(settings_path().parent / "cache" / "sounds")
+    sound.prepare()
     cursor_lock = CursorLock(winutil, enabled=settings.cursor_lock_enabled)
     atexit.register(winutil.clip_cursor, None)  # never leave the cursor trapped
 
@@ -174,6 +175,13 @@ def main(argv: list[str] | None = None) -> int:
 
     cursor_timer = QTimer()
     minimap_timer = QTimer()
+    champ_focus_timer = QTimer()
+
+    def champ_focus() -> None:
+        client = winutil.find_client_window()
+        fg = winutil.foreground_window()
+        ours = fg != 0 and winutil.window_pid(fg) == os.getpid()  # e.g. the rune page list we opened
+        champ.on_focus(bool(client) and (fg == client or ours))
     objectives_timer = QTimer()
 
     def quit_app() -> None:
@@ -181,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
             cursor_timer.stop,  # first, so nothing re-clips the cursor during shutdown
             cursor_lock.release,
             minimap_timer.stop,
+            champ_focus_timer.stop,
             objectives_timer.stop,
             poller.stop,
             vision.stop,
@@ -284,6 +293,8 @@ def main(argv: list[str] | None = None) -> int:
     cursor_timer.start(CURSOR_TICK_MS)
     minimap_timer.timeout.connect(lambda: minimap.tick(time.monotonic()))
     minimap_timer.start(MINIMAP_TICK_MS)
+    champ_focus_timer.timeout.connect(champ_focus)
+    champ_focus_timer.start(400)
     objectives_timer.timeout.connect(tick_objectives)
     objectives_timer.start(OBJECTIVES_TICK_MS)
 

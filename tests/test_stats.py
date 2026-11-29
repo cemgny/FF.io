@@ -97,3 +97,11 @@ def test_fresh_cache_is_not_refetched(tmp_path):
     s = svc(tmp_path)
     s.build(64, "JUNGLE")
     assert s._fetch.calls == []
+
+
+def test_odd_list_shapes_do_not_raise(tmp_path):
+    import json
+
+    odd = json.dumps({"data": [{"id": 64, "positions": [{"name": "JUNGLE", "stats": ["x"]}, "junk"]}]}).encode()
+    s = StatsService(tmp_path, "16.23.1", "emerald_plus", fetch=lambda url: odd)
+    assert s.role_rate(64, "JUNGLE") == 0.0 and s.main_position(64) in (None, "JUNGLE")

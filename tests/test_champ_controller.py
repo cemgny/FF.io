@@ -235,3 +235,13 @@ def test_not_shown_outside_summoners_rift():
     rift["_mapId"] = 11
     c.on_lcu("ChampSelect", rift)
     assert panel.visible
+
+
+def test_panel_hides_when_the_client_is_not_in_front():
+    c, _, panel, _, _, _ = make()
+    c.on_lcu("ChampSelect", SESSION)
+    assert panel.visible
+    c.on_focus(False)
+    assert not panel.visible
+    c.on_focus(True)
+    assert panel.visible

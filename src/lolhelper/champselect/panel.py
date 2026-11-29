@@ -387,6 +387,7 @@ class ChampSelectPanel(QWidget):
                 from .. import winutil
 
                 winutil.exclude_from_capture(int(self.winId()))
+                winutil.set_no_activate(int(self.winId()))
             self._capture_excluded = True
 
 

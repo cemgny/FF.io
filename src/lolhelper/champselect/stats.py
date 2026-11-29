@@ -153,15 +153,23 @@ class StatsService:
         return []
 
     def main_position(self, champion_id: int) -> str | None:
-        positions = self._positions(champion_id)
+        positions = [p for p in self._positions(champion_id) if isinstance(p.get("name"), str)]
         if not positions:
             return None
-        return max(positions, key=lambda p: (p.get("stats") or {}).get("role_rate") or 0).get("name")
+        return max(positions, key=_role_rate).get("name")
 
     def role_rate(self, champion_id: int, position: str) -> float:
         for p in self._positions(champion_id):
             if p.get("name") == position:
-                return float((p.get("stats") or {}).get("role_rate") or 0.0)
+                return _role_rate(p)
+        return 0.0
+
+
+def _role_rate(position: dict) -> float:
+    stats = position.get("stats")
+    try:
+        return float(stats.get("role_rate") or 0.0) if isinstance(stats, dict) else 0.0
+    except (TypeError, ValueError):
         return 0.0
 
 
