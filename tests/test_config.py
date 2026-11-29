@@ -139,3 +139,13 @@ def test_windowed_exe_without_a_console_logs_to_the_file_only(monkeypatch, tmp_p
     finally:
         for h in handlers:
             h.close()
+
+
+def test_the_diagnosis_logs_to_its_own_file(monkeypatch, tmp_path):
+    import sys
+
+    from lolhelper.config import log_path
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "Feeder.io.exe"))
+    assert log_path("feeder-diagnose.log") == tmp_path / "feeder-diagnose.log"   # never truncates the app's log

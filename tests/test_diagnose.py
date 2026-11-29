@@ -20,7 +20,7 @@ def run(settings, game=None, hwnd=11, saved=None):
 
     lines = diagnose(
         settings, "cache", find_window=lambda: hwnd, client_rect=lambda h: CLIENT, foreground=lambda: hwnd,
-        fetch_game=lambda: game, icon=lambda key, skin: np.zeros((4, 4, 4), np.uint8),
+        fetch_game=lambda: game, icon=lambda key, skin: [np.zeros((4, 4, 4), np.uint8)],
         grab=lambda rect: np.zeros((rect[3] - rect[1], rect[2] - rect[0], 3), np.uint8), detect=detect,
         save_png=(lambda path, img: saved.append(path)) if saved is not None else None)
     return lines, calls

@@ -49,9 +49,10 @@ def diagnose(settings, cache_dir: Path, *, find_window: Callable, client_rect: C
     out.append(f"me: {me.champion_key} ({me.team}); game time {snap.game_time:.0f}s")
     enemy_t, ally_t = {}, {}
     for p in snap.players:
-        tpl = icon(p.champion_key, p.skin_id)
-        (enemy_t if p.team == enemy_team else ally_t).update({p.champion_key: tpl} if tpl is not None else {})
-        out.append(f"  {p.team} {p.champion_key:14} pos={p.position or '-':8} icon={'ok' if tpl is not None else 'MISSING'}")
+        icons = icon(p.champion_key, p.skin_id)   # list: skin and default icon
+        (enemy_t if p.team == enemy_team else ally_t).update({p.champion_key: icons} if icons else {})
+        out.append(f"  {p.team} {p.champion_key:14} pos={p.position or '-':8} skin={p.skin_id:<3} "
+                   f"icons={len(icons) if icons else 'MISSING'}")
     if geom is None:
         return out
     img = grab(geom.rect)

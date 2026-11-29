@@ -25,7 +25,13 @@ DIST = ROOT / "dist"
 STAGE = BUILD / "stage"
 NAME = "Feeder.io"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
-PERSONAL = ("settings.json", "cache", "feeder.log")   # created by a run; never shipped
+PERSONAL = ("settings.json", "cache", "feeder.log", "feeder-diagnose.log")   # created by a run; never shipped
+DIAGNOSE_BAT = """@echo off
+rem Feeder.io teshis: oyun acikken calistir; minimapte ne gordugunu feeder-diagnose.log dosyasina yazar.
+cd /d "%~dp0"
+Feeder.io.exe --diagnose
+start "" notepad "%~dp0feeder-diagnose.log"
+"""
 # Never used by the app (it reads images, not video; it paints without OpenGL): ~60 MB smaller.
 TRIM = ("_internal/cv2/opencv_videoio_ffmpeg*.dll", "_internal/PySide6/opengl32sw.dll")
 
@@ -103,6 +109,7 @@ def build() -> Path:
         for f in app_dir.glob(pattern):
             f.unlink()
     shutil.copy2(ROOT / "docs" / "OKU_BENI.txt", app_dir / "OKU_BENI.txt")
+    (app_dir / "Teshis.bat").write_text(DIAGNOSE_BAT, encoding="ascii", newline="\r\n")   # Windows line ends
     return app_dir
 
 

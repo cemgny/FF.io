@@ -99,3 +99,18 @@ def test_skin_zero_is_fetched_once(tmp_path):
     f = FakeFetch({"sion_circle.png": _png()})
     IconStore(tmp_path, fetch=f).icon("Sion", 0)
     assert len(f.calls) == len(set(f.calls)) == 2
+
+
+def test_icons_gives_the_skin_and_the_default_icon(tmp_path):
+    # Bots report a skin id but the minimap shows their default skin: match against both.
+    f = FakeFetch({"teemo_circle_14.png": _png((1, 2, 3)), "teemo_circle_0.png": _png((4, 5, 6))})
+    icons = IconStore(tmp_path, fetch=f).icons("Teemo", 14)
+    assert [tuple(i[0, 0]) for i in icons] == [(1, 2, 3), (4, 5, 6)]
+
+
+def test_icons_without_a_skin_is_just_the_default(tmp_path):
+    f = FakeFetch({"olaf_circle.png": _png((7, 8, 9))})
+    store = IconStore(tmp_path, fetch=f)
+    assert [tuple(i[0, 0]) for i in store.icons("Olaf", 0)] == [(7, 8, 9)]
+    assert [tuple(i[0, 0]) for i in store.icons("Olaf", 5)] == [(7, 8, 9)]   # skin 5 not published
+    assert IconStore(tmp_path / "x", fetch=FakeFetch({})).icons("Nobody", 3) == []

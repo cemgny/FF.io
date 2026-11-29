@@ -138,3 +138,23 @@ def test_minions_never_inside_champion_icons():
         for d in dots:
             x, y = geom.map_to_px(*d.xy)
             assert all((x - c.x) ** 2 + (y - c.y) ** 2 > (geom.icon_radius + 1) ** 2 for c in candidates)
+
+
+def test_a_wrong_skin_icon_does_not_hide_the_champion():
+    # Practice-tool bots report a skin they do not wear: the default icon next to it still finds them.
+    wrong_first = {k: [255 - v, v] for k, v in ENEMY_T.items()}
+    for name in FRAMES:
+        img = load_frame(name)
+        geom = MinimapGeometry((0, 0, img.shape[1], img.shape[0]))
+        found = {s.champion_key for s in detect(img, geom, LABELS["enemy_team"], wrong_first, ALLY_T)
+                 if s.team == "CHAOS"}
+        assert set(LABELS["frames"][name]["enemies"]) <= found, name
+
+
+def test_two_icons_of_one_champion_do_not_cancel_each_other():
+    # The margin check compares champions, not the icons of one champion.
+    twins = {k: [v, v.copy()] for k, v in ENEMY_T.items()}
+    img = load_frame(FRAMES[0])
+    geom = MinimapGeometry((0, 0, img.shape[1], img.shape[0]))
+    found = {s.champion_key for s in detect(img, geom, LABELS["enemy_team"], twins, ALLY_T) if s.team == "CHAOS"}
+    assert set(LABELS["frames"][FRAMES[0]]["enemies"]) <= found

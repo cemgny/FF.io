@@ -14,9 +14,9 @@ class FakeStore:
     def __init__(self, missing=()):
         self.missing, self.calls = set(missing), []
 
-    def icon(self, key, skin):
+    def icons(self, key, skin):
         self.calls.append((key, skin))
-        return None if key in self.missing else np.zeros((8, 8, 3), np.uint8)
+        return [] if key in self.missing else [np.zeros((8, 8, 3), np.uint8)]
 
 
 class FakeWorker:

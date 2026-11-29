@@ -58,5 +58,7 @@ KISAYOLLAR
 SORUN OLURSA
 ------------
 - Feeder.io.exe'nin yanındaki feeder.log dosyasını gönder (her açılışta yenilenir).
+- Jungler takibi / MISS / GANK çalışmıyorsa: oyun açıkken (oyun ekranı öndeyken) Teshis.bat'a çift tıkla;
+  açılan feeder-diagnose.log'u ve cache\diagnose_minimap.png'yi gönder.
 - Ayarları sıfırlamak için: programı kapat, yanındaki settings.json'u sil.
 - Ekran paylaşımında overlay'leri gizlemek için: ⚙ → Hide from screen capture.

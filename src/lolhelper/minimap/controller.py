@@ -95,9 +95,9 @@ class MinimapController(QObject):
             def load(players):
                 out = {}
                 for p in players:
-                    icon = self._store.icon(p.champion_key, p.skin_id)
-                    if icon is not None:
-                        out[p.champion_key] = icon
+                    icons = self._store.icons(p.champion_key, p.skin_id)   # skin and default
+                    if icons:
+                        out[p.champion_key] = icons
                 return out
 
             enemy_t, ally_t = load(enemies), load(allies)

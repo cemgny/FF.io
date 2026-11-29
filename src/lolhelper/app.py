@@ -118,19 +118,19 @@ def _diagnose(settings) -> int:
     lines = diagnose(
         settings, cache, find_window=winutil.find_lol_window, client_rect=winutil.get_client_rect,
         foreground=winutil.foreground_window, fetch_game=LiveClientSource(timeout=2.0).fetch,
-        icon=IconStore(cache / "icons").icon, grab=MssGrab(), detect=detect_frame,
+        icon=IconStore(cache / "icons").icons, grab=MssGrab(), detect=detect_frame,
         save_png=lambda path, img: cv2.imencode(".png", img)[1].tofile(str(path)))
     for line in lines:
         log.info("diagnose: %s", line)
     return 0
 
 
-def _log_handlers() -> list[logging.Handler]:
+def _log_handlers(name: str = "feeder.log") -> list[logging.Handler]:
     """The console when there is one; plus feeder.log for the packaged app (rewritten at every start)."""
     handlers: list[logging.Handler] = []
     if sys.stderr is not None:
         handlers.append(logging.StreamHandler())
-    path = log_path()
+    path = log_path(name)
     if path is not None:
         try:
             handlers.append(logging.FileHandler(path, mode="w", encoding="utf-8"))
@@ -142,7 +142,8 @@ def _log_handlers() -> list[logging.Handler]:
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-                        handlers=_log_handlers() or [logging.NullHandler()])
+                        handlers=_log_handlers("feeder-diagnose.log" if args.diagnose else "feeder.log")
+                        or [logging.NullHandler()])
 
     # Qt 6 already makes the process per-monitor-v2 DPI aware; turning its scaling off
     # keeps Qt coordinates equal to the physical pixels Win32 reports for the LoL window.

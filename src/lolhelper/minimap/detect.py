@@ -98,16 +98,24 @@ def find_candidates(img: np.ndarray, radius: int) -> list[Candidate]:
 
 
 class IconMatcher:
-    def __init__(self, templates: dict[str, np.ndarray], radius: int):
+    """templates: champion -> icon, or a list of icons (skin and default); a champion scores its best icon."""
+
+    def __init__(self, templates: dict[str, np.ndarray | list[np.ndarray]], radius: int):
         self._inner = max(4, int(radius * INNER))
         size = 2 * self._inner
         self._mask = np.zeros((size, size), np.uint8)
         cv2.circle(self._mask, (self._inner, self._inner), self._inner - 1, 255, -1)
-        self._templates = {}
-        for key, icon in templates.items():
-            h, w = icon.shape[:2]
-            c = icon[int(h * TEMPLATE_CROP) : int(h * (1 - TEMPLATE_CROP)), int(w * TEMPLATE_CROP) : int(w * (1 - TEMPLATE_CROP))]
-            self._templates[key] = cv2.resize(np.ascontiguousarray(c[:, :, :3]), (size, size), interpolation=cv2.INTER_AREA)
+        self._templates: dict[str, list[np.ndarray]] = {}
+        for key, icons in templates.items():
+            variants = []
+            for icon in (icons if isinstance(icons, (list, tuple)) else [icons]):
+                h, w = icon.shape[:2]
+                c = icon[int(h * TEMPLATE_CROP) : int(h * (1 - TEMPLATE_CROP)),
+                         int(w * TEMPLATE_CROP) : int(w * (1 - TEMPLATE_CROP))]
+                variants.append(cv2.resize(np.ascontiguousarray(c[:, :, :3]), (size, size),
+                                           interpolation=cv2.INTER_AREA))
+            if variants:
+                self._templates[key] = variants
 
     def identify(self, img: np.ndarray, cand: Candidate) -> tuple[str, float] | None:
         hit = self.locate(img, cand)
@@ -122,11 +130,15 @@ class IconMatcher:
         if patch.shape[:2] != (self._mask.shape[0] + 2 * s, self._mask.shape[1] + 2 * s):
             return None
         scores = []
-        for key, t in self._templates.items():
-            res = cv2.matchTemplate(patch, t, cv2.TM_CCORR_NORMED, mask=self._mask)
-            res = np.nan_to_num(res, nan=0.0, posinf=0.0, neginf=0.0)
-            _, score, _, (bx, by) = cv2.minMaxLoc(res)
-            scores.append((float(score), key, cand.x + bx - s, cand.y + by - s))
+        for key, variants in self._templates.items():
+            best_of_key = None
+            for t in variants:   # one score per champion: its best icon (skin or default)
+                res = cv2.matchTemplate(patch, t, cv2.TM_CCORR_NORMED, mask=self._mask)
+                res = np.nan_to_num(res, nan=0.0, posinf=0.0, neginf=0.0)
+                _, score, _, (bx, by) = cv2.minMaxLoc(res)
+                if best_of_key is None or score > best_of_key[0]:
+                    best_of_key = (float(score), key, cand.x + bx - s, cand.y + by - s)
+            scores.append(best_of_key)
         scores.sort(reverse=True)
         best, key, x, y = scores[0]
         if best < (MIN_SCORE if len(scores) > 1 else MIN_SCORE_SINGLE):

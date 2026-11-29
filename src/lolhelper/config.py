@@ -117,9 +117,9 @@ def settings_path() -> Path:
     return Path(__file__).resolve().parents[2] / "settings.json"
 
 
-def log_path() -> Path | None:
+def log_path(name: str = "feeder.log") -> Path | None:
     """The packaged app has no console: it logs to feeder.log next to the exe (friends can send it)."""
-    return settings_path().parent / "feeder.log" if getattr(sys, "frozen", False) else None
+    return settings_path().parent / name if getattr(sys, "frozen", False) else None
 
 
 def _is_int(v: object) -> bool:

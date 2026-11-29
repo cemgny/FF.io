@@ -58,6 +58,22 @@ class IconStore:
                 return img
         return None
 
+    def icons(self, champion_key: str, skin_id: int) -> list[np.ndarray]:
+        """The skin's icon (when the skin has one) and the default icon. Practice-tool bots report a skin id
+        but the minimap shows their default skin, so the matcher tries both and keeps the better."""
+        key = champion_key.lower()
+        out = []
+        if skin_id:
+            skin = self._load(key, f"{key}_circle_{skin_id}.png")
+            if skin is not None:
+                out.append(skin)
+        for name in (f"{key}_circle_0.png", f"{key}_circle.png"):
+            base = self._load(key, name)
+            if base is not None:
+                out.append(base)
+                break
+        return out
+
     def _load(self, key: str, name: str) -> np.ndarray | None:
         path = self._dir / key / name
         miss = path.with_name(name + ".miss")
