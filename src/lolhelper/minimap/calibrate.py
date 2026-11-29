@@ -14,7 +14,7 @@ MIN_DRAG_PX = 4
 
 # Measured on 5120x1440 with the default minimap scale (map area 4663,982 -> 5098,1417).
 DEFAULT_MINIMAP_BP = [9107, 6819, 9957, 9840]
-HELP = "Minimapin harita alanını kenarlarına tam oturacak şekilde seç  ·  Enter: kaydet  ·  Esc: iptal"
+HELP = "Drag a box that exactly covers the minimap's map area  ·  Enter: save  ·  Esc: cancel"
 
 
 class CalibrationWindow(QWidget):

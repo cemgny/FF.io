@@ -15,7 +15,7 @@ import requests
 log = logging.getLogger(__name__)
 
 CDN = "https://raw.communitydragon.org/latest/game/assets/characters/{key}/hud/{name}"
-USER_AGENT = "lolhelper"
+USER_AGENT = "feeder.io"
 ICON_TTL_S = 14 * 24 * 3600  # re-check icons now and then (champion visual updates)
 MISS_TTL_S = 24 * 3600       # a skin icon missing on patch day may be published a day later
 

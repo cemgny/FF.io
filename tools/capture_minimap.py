@@ -2,7 +2,7 @@
 
 Usage: python tools/capture_minimap.py [--every 3] [--count 40]
 Writes samples/minimap/<time>.png (minimap only) and <time>.json (API response) in pairs.
-Run it during a game after calibrating the minimap in LoL Helper (Ctrl+Alt+M).
+Run it during a game after calibrating the minimap in Feeder.io (Ctrl+Alt+M).
 """
 
 from __future__ import annotations
@@ -35,11 +35,11 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings(settings_path())
     hwnd = winutil.find_lol_window()
     if not hwnd:
-        print("LoL penceresi bulunamadı.")
+        print("League of Legends game window not found.")
         return 1
     geom = geometry_from_bp(winutil.get_client_rect(hwnd), settings.minimap_rect_bp)
     if geom is None:
-        print("Minimap kalibre edilmemiş: LoL Helper'da Ctrl+Alt+M.")
+        print("Minimap not calibrated: press Ctrl+Alt+M in Feeder.io.")
         return 1
 
     out = ROOT / "samples" / "minimap"

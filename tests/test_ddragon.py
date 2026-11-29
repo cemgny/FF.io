@@ -27,8 +27,8 @@ def test_loads_from_fixtures_and_maps_ids(tmp_path):
     assert (c.id, c.key, c.name) == (64, "LeeSin", "Lee Sin")
     assert s.champion_name(238) == "Zed"
     assert s.item_name(3047) and not s.item_name(3047).startswith("#")
-    assert s.rune_name(8010) and s.rune_name(8000) == "İsabet"
-    assert s.stat_shard_name(5008)
+    assert s.rune_name(8010) and s.rune_name(8000) == "Precision"
+    assert s.stat_shard_name(5008) == "Adaptive Force"
 
 
 def test_offline_uses_newest_cached_version(tmp_path):

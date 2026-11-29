@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from .session import ChampSelectView
-from .stats import POSITION_TR
+from .stats import POSITION_NAME
 
 WIDTH = 320
 GAP = 8
@@ -23,11 +23,11 @@ QComboBox { background: #222833; color: #e6e2d8; padding: 3px; }
 
 
 def pct(x: float) -> str:
-    return f"%{x * 100:.1f}".replace(".", ",")
+    return f"{x * 100:.1f}%"
 
 
 def games(n: int) -> str:
-    return f"{n:,}".replace(",", ".")
+    return f"{n:,}"
 
 
 def skill_max_order(order: tuple[str, ...]) -> str:
@@ -60,7 +60,7 @@ class ChampSelectPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 10)
         lay.setSpacing(3)
-        self._label(lay, "LoL Helper — Şampiyon Seçimi", "title")
+        self._label(lay, "Feeder.io — Champion Select", "title")
         self.counter_title = self._label(lay, "", "section")
         self.counter_rows = self._label(lay, "")
         self.build_title = self._label(lay, "", "section")
@@ -69,17 +69,17 @@ class ChampSelectPanel(QWidget):
         self.chooser = QWidget()
         cl = QVBoxLayout(self.chooser)
         cl.setContentsMargins(0, 6, 0, 0)
-        self._label(cl, "Rünler hangi sayfaya yazılsın? (diğerlerine dokunulmaz)")
+        self._label(cl, "Which rune page may Feeder.io use? (your other pages are never touched)")
         row = QHBoxLayout()
         self.page_combo = QComboBox()
-        self.choose_button = QPushButton("Bu sayfayı ayır")
+        self.choose_button = QPushButton("Use this page")
         row.addWidget(self.page_combo, 1)
         row.addWidget(self.choose_button)
         cl.addLayout(row)
         lay.addWidget(self.chooser)
         self.choose_button.clicked.connect(self._choose)
 
-        self.import_button = QPushButton("Hepsini yükle")
+        self.import_button = QPushButton("Import all")
         self.import_button.clicked.connect(self.import_all.emit)
         lay.addWidget(self.import_button)
         self.status_label = self._label(lay, "", "status")
@@ -101,32 +101,32 @@ class ChampSelectPanel(QWidget):
 
     def show_view(self, view: ChampSelectView, names, page_choices: list[tuple[int, str]] | None, status: str) -> None:
         if view.enemy_laner:
-            self.counter_title.setText(f"Karşı: {names.champion_name(view.enemy_laner)}")
-            rows = [f"{names.champion_name(c.champion_id)}   {pct(1 - c.enemy_win_rate)}   ({games(c.games)} maç)"
+            self.counter_title.setText(f"Against: {names.champion_name(view.enemy_laner)}")
+            rows = [f"{names.champion_name(c.champion_id)}   {pct(1 - c.enemy_win_rate)}   ({games(c.games)} games)"
                     for c in view.counters]
-            self.counter_rows.setText("\n".join(rows) if rows else "Yeterli veri yok")
+            self.counter_rows.setText("\n".join(rows) if rows else "Not enough data")
         else:
-            self.counter_title.setText("Karşı laner henüz seçmedi")
+            self.counter_title.setText("Enemy laner not picked yet")
             self.counter_rows.setText("")
 
         b = view.build
         if b is None:
-            self.build_title.setText("Şampiyon seçince build burada görünür")
+            self.build_title.setText("Pick a champion to see its build")
             self.build_rows.setText("")
         else:
-            stale = " · eski veri" if b.stale else ""
-            pos = POSITION_TR.get(b.position, b.position)
-            self.build_title.setText(f"{names.champion_name(b.champion_id)} · {pos} · {pct(b.win_rate)} · {games(b.games)} maç{stale}")
+            stale = " · cached data" if b.stale else ""
+            pos = POSITION_NAME.get(b.position, b.position)
+            self.build_title.setText(f"{names.champion_name(b.champion_id)} · {pos} · {pct(b.win_rate)} WR · {games(b.games)} games{stale}")
             r = b.runes
             lines = [
                 f"{names.rune_name(r.primary_style)}: " + ", ".join(names.rune_name(p) for p in r.perks[:4]),
                 f"{names.rune_name(r.sub_style)}: " + ", ".join(names.rune_name(p) for p in r.perks[4:6]),
-                "Parçalar: " + ", ".join(names.stat_shard_name(p) for p in r.perks[6:]),
-                f"Spell: {self._spell(b.spells[0])} + {self._spell(b.spells[1])}",
-                f"Başlangıç: {', '.join(names.item_name(i) for i in b.starter) or '-'}",
-                f"Çekirdek: {', '.join(names.item_name(i) for i in b.core) or '-'}",
-                f"Bot: {', '.join(names.item_name(i) for i in b.boots) or '-'}",
-                f"Yetenek: {skill_max_order(b.skill_order)}",
+                "Shards: " + ", ".join(names.stat_shard_name(p) for p in r.perks[6:]),
+                f"Spells: {self._spell(b.spells[0])} + {self._spell(b.spells[1])}",
+                f"Start: {', '.join(names.item_name(i) for i in b.starter) or '-'}",
+                f"Core: {', '.join(names.item_name(i) for i in b.core) or '-'}",
+                f"Boots: {', '.join(names.item_name(i) for i in b.boots) or '-'}",
+                f"Skills: {skill_max_order(b.skill_order)}",
             ]
             self.build_rows.setText("\n".join(lines))
 
@@ -170,5 +170,5 @@ class ChampSelectPanel(QWidget):
             self._capture_excluded = True
 
 
-SPELLS = {1: "Arındır", 3: "Bitkinlik", 4: "Sıçra", 6: "Hayalet", 7: "Şifa", 11: "Çarp", 12: "Işınlan",
-          13: "Berraklık", 14: "Tutuştur", 21: "Bariyer", 32: "Kartopu"}
+SPELLS = {1: "Cleanse", 3: "Exhaust", 4: "Flash", 6: "Ghost", 7: "Heal", 11: "Smite", 12: "Teleport",
+          13: "Clarity", 14: "Ignite", 21: "Barrier", 32: "Mark"}

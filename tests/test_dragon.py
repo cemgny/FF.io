@@ -57,9 +57,9 @@ def test_threshold_sequence():
     texts = []
     for t in range(230, 302):  # 1 s ticks across first spawn at 300
         texts += [x.text for x in a.update(snap(t))]
-    assert texts[:3] == ["EJDERHA 60 SN", "EJDERHA 30 SN", "EJDERHA 15 SN"]
-    assert texts[3:13] == [f"EJDERHA {n}" for n in range(10, 0, -1)]
-    assert texts[13] == "EJDERHA DOĞDU" and len(texts) == 14
+    assert texts[:3] == ["DRAGON IN 60s", "DRAGON IN 30s", "DRAGON IN 15s"]
+    assert texts[3:13] == [f"DRAGON {n}" for n in range(10, 0, -1)]
+    assert texts[13] == "DRAGON SPAWNED" and len(texts) == 14
 
 
 def test_alert_kinds():
@@ -68,7 +68,7 @@ def test_alert_kinds():
     for t in range(230, 302):
         for x in a.update(snap(t)):
             kinds[x.text] = x.kind
-    assert kinds["EJDERHA 60 SN"] == "big" and kinds["EJDERHA 5"] == "countdown" and kinds["EJDERHA DOĞDU"] == "big"
+    assert kinds["DRAGON IN 60s"] == "big" and kinds["DRAGON 5"] == "countdown" and kinds["DRAGON SPAWNED"] == "big"
 
 
 def test_elder_texts():
@@ -77,7 +77,7 @@ def test_elder_texts():
     texts = []
     for t in range(1890, 1962):
         texts += [x.text for x in a.update(snap(t, kills=kills))]
-    assert texts[0] == "ELDER 60 SN" and texts[-1] == "ELDER DOĞDU"
+    assert texts[0] == "ELDER IN 60s" and texts[-1] == "ELDER SPAWNED"
 
 
 def test_no_alerts_on_first_update_mid_window():
@@ -89,7 +89,7 @@ def test_no_alerts_on_first_update_mid_window():
 def test_lag_jump_fires_only_lowest_threshold():
     a = DragonAlerts(Settings())
     a.update(snap(230))
-    assert [x.text for x in a.update(snap(287))] == ["EJDERHA 15 SN"]
+    assert [x.text for x in a.update(snap(287))] == ["DRAGON IN 15s"]
 
 
 def test_new_kill_rebases_without_firing():

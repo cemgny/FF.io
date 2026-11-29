@@ -17,7 +17,7 @@ class Names:
         return f"item{i}"
 
     def rune_name(self, i):
-        return {8000: "İsabet", 8300: "İlham", 8010: "Fatih"}.get(i, f"rune{i}")
+        return {8000: "Precision", 8300: "Inspiration", 8010: "Conqueror"}.get(i, f"rune{i}")
 
     def stat_shard_name(self, i):
         return f"shard{i}"
@@ -38,9 +38,9 @@ def test_shows_counters_and_build(qtbot):
     view = ChampSelectView("JUNGLE", 104, (Counter(203, 0.452, 1234), Counter(59, 0.47, 900)), BUILD)
     p.show_view(view, Names(), None, "")
     text = all_text(p)
-    assert "Karşı: Graves" in text and "Kindred" in text and "%54,8" in text and "1.234 maç" in text
-    assert "Lee Sin · Orman · %50,9 · 12.345 maç" in text
-    assert "İsabet" in text and "Fatih" in text and "item6692" in text
+    assert "Against: Graves" in text and "Kindred" in text and "54.8%" in text and "1,234 games" in text
+    assert "Lee Sin · Jungle · 50.9% WR · 12,345 games" in text
+    assert "Precision" in text and "Conqueror" in text and "item6692" in text
     assert "Q > W > E" in text
     assert p.import_button.isEnabled()
 
@@ -48,7 +48,7 @@ def test_shows_counters_and_build(qtbot):
 def test_no_enemy_laner_message(qtbot):
     p = panel(qtbot)
     p.show_view(ChampSelectView("JUNGLE", None, (), BUILD), Names(), None, "")
-    assert "Karşı laner henüz seçmedi" in all_text(p)
+    assert "Enemy laner not picked yet" in all_text(p)
 
 
 def test_import_button_disabled_without_build(qtbot):
@@ -62,7 +62,7 @@ def test_stale_data_is_marked(qtbot):
 
     p = panel(qtbot)
     p.show_view(ChampSelectView("JUNGLE", None, (), replace(BUILD, stale=True)), Names(), None, "")
-    assert "eski veri" in all_text(p)
+    assert "cached data" in all_text(p)
 
 
 def test_chooser_emits_page_id(qtbot):

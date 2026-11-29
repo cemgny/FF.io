@@ -15,7 +15,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QThread, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
-from . import winutil
+from . import APP_NAME, winutil
 from .config import SettingsStore, settings_path
 from .cursorlock import CursorLock
 from .dragon import Alert
@@ -76,12 +76,12 @@ def safe_shutdown(*steps: Callable[[], object]) -> None:
 
 
 def toggle_alert(label: str, enabled: bool) -> Alert:
-    return Alert(f"{label} {'AÇIK' if enabled else 'KAPALI'}", "big")
+    return Alert(f"{label} {'ON' if enabled else 'OFF'}", "big")
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(prog="lolhelper")
-    ap.add_argument("--replay", type=Path, help="kayıt dosyasını (jsonl) oyun yerine oynat")
+    ap = argparse.ArgumentParser(prog="feeder")
+    ap.add_argument("--replay", type=Path, help="play a recording (jsonl) instead of the live game")
     ap.add_argument("--replay-speed", type=float, default=1.0)
     return ap.parse_args(argv)
 
@@ -190,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
         def saved(bp: list[int]) -> None:
             settings.minimap_rect_bp = bp
             persist()
-            overlay.show_alert(Alert("MİNİMAP KAYDEDİLDİ", "big"), TOGGLE_FEEDBACK_MS)
+            overlay.show_alert(Alert("MINIMAP SAVED", "big"), TOGGLE_FEEDBACK_MS)
 
         def closed(*_args) -> None:
             calibration["window"] = None
@@ -207,13 +207,13 @@ def main(argv: list[str] | None = None) -> int:
         settings.cursor_lock_enabled = cursor_lock.toggle()
         tray.sync()
         persist()
-        overlay.show_alert(toggle_alert("İMLEÇ KİLİDİ", settings.cursor_lock_enabled), TOGGLE_FEEDBACK_MS)
+        overlay.show_alert(toggle_alert("CURSOR LOCK", settings.cursor_lock_enabled), TOGGLE_FEEDBACK_MS)
 
     def toggle_dragon() -> None:
         settings.dragon_alerts_enabled = not settings.dragon_alerts_enabled
         tray.sync()
         persist()
-        overlay.show_alert(toggle_alert("EJDERHA UYARILARI", settings.dragon_alerts_enabled), TOGGLE_FEEDBACK_MS)
+        overlay.show_alert(toggle_alert("DRAGON ALERTS", settings.dragon_alerts_enabled), TOGGLE_FEEDBACK_MS)
 
     app.installNativeEventFilter(hotkeys)
     for spec, callback in (
@@ -222,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         (settings.hotkey_calibrate, open_calibration),
     ):
         if not hotkeys.register(spec, callback):
-            tray.showMessage("LoL Helper", f"Kısayol kullanılamıyor: {spec}", QSystemTrayIcon.MessageIcon.Warning, 4000)
+            tray.showMessage(APP_NAME, f"Hotkey unavailable: {spec}", QSystemTrayIcon.MessageIcon.Warning, 4000)
 
     def on_raw(raw) -> None:
         now = time.monotonic()
@@ -235,13 +235,13 @@ def main(argv: list[str] | None = None) -> int:
             g = app.primaryScreen().geometry()
             overlay.place_on((g.x(), g.y(), g.x() + g.width(), g.y() + g.height()))
         for alert in alerts:
-            log.info("uyarı: %s", alert.text)
+            log.info("alert: %s", alert.text)
             overlay.show_alert(alert, settings.alert_duration_ms)
         hwnd = winutil.find_lol_window()
         minimap.on_raw(session, client, now, lol_in_front=bool(hwnd) and winutil.foreground_window() == hwnd)
         if minimap.needs_calibration and settings.minimap_tracking_enabled and not calibration_offered["done"]:
             calibration_offered["done"] = True
-            tray.showMessage("LoL Helper", "Minimap ayarlı değil — Ctrl+Alt+M ile kalibre et",
+            tray.showMessage(APP_NAME, "Minimap not calibrated — press Ctrl+Alt+M",
                              QSystemTrayIcon.MessageIcon.Information, 6000)
 
     poller.raw.connect(on_raw)
@@ -254,5 +254,5 @@ def main(argv: list[str] | None = None) -> int:
     poller.start()
     vision.start()
     lcu_worker.start()
-    log.info("LoL Helper çalışıyor (%s)", f"replay: {args.replay}" if args.replay else "canlı")
+    log.info("%s running (%s)", APP_NAME, f"replay: {args.replay}" if args.replay else "live")
     return app.exec()

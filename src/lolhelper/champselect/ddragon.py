@@ -1,4 +1,4 @@
-"""Riot Data Dragon static data (Turkish names for champions, items and runes), cached per patch."""
+"""Riot Data Dragon static data (English names for champions, items and runes), cached per patch."""
 
 from __future__ import annotations
 
@@ -15,19 +15,19 @@ log = logging.getLogger(__name__)
 
 BASE = "https://ddragon.leagueoflegends.com"
 VERSIONS_URL = f"{BASE}/api/versions.json"
-DATA_URL = BASE + "/cdn/{version}/data/tr_TR/{file}"
+DATA_URL = BASE + "/cdn/{version}/data/en_US/{file}"
 FILES = ("champion.json", "item.json", "runesReforged.json")
-USER_AGENT = "lolhelper"
+USER_AGENT = "feeder.io"
 
 # Stat shards are not in runesReforged.json.
 STAT_SHARDS = {
-    5001: "Artan Can",
-    5005: "Saldırı Hızı",
-    5007: "Yetenek Hızı",
-    5008: "Uyarlanabilir Güç",
-    5010: "Hareket Hızı",
-    5011: "Can",
-    5013: "Direnç ve Yavaşlama Direnci",
+    5001: "Health Scaling",
+    5005: "Attack Speed",
+    5007: "Ability Haste",
+    5008: "Adaptive Force",
+    5010: "Move Speed",
+    5011: "Health",
+    5013: "Tenacity and Slow Resist",
 }
 
 

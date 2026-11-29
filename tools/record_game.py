@@ -25,13 +25,13 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     source = LiveClientSource()
-    print("Oyun bekleniyor...")
+    print("Waiting for a game...")
     while (data := source.fetch()) is None:
         time.sleep(args.interval)
 
     out = Path(__file__).resolve().parents[1] / "recordings" / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     recorder = Recorder(out)
-    print(f"Kayıt: {out}")
+    print(f"Recording to: {out}")
     start = time.monotonic()
     nones = 0
     while nones < END_AFTER_NONES:
@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> int:
         nones = nones + 1 if data is None else 0
         time.sleep(args.interval)
         data = source.fetch()
-    print("Oyun bitti, kayıt tamamlandı.")
+    print("Game over, recording finished.")
     return 0
 
 

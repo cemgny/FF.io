@@ -9,9 +9,9 @@ from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 STATUS_TEXT = {
-    "waiting": "LoL Helper – Oyun bekleniyor",
-    "active": "LoL Helper – Aktif",
-    "unsupported": "LoL Helper – Bu mod desteklenmiyor",
+    "waiting": "Feeder.io – Waiting for a game",
+    "active": "Feeder.io – Active",
+    "unsupported": "Feeder.io – Mode not supported",
 }
 
 
@@ -35,13 +35,13 @@ class LolTray(QSystemTrayIcon):
         self._cursor_lock = cursor_lock
         self._on_change = on_change
         menu = QMenu()
-        self.cursor_action = QAction("İmleç kilidi", menu, checkable=True)
-        self.dragon_action = QAction("Ejderha uyarıları", menu, checkable=True)
-        self.jungler_action = QAction("Jungler takibi", menu, checkable=True)
+        self.cursor_action = QAction("Cursor lock", menu, checkable=True)
+        self.dragon_action = QAction("Dragon alerts", menu, checkable=True)
+        self.jungler_action = QAction("Jungler tracking", menu, checkable=True)
         self.champ_action = QAction("Champion select", menu, checkable=True)
         self.champ_action.toggled.connect(self._champ_toggled)
-        calibrate_action = QAction("Minimap kalibrasyonu", menu)
-        quit_action = QAction("Çıkış", menu)
+        calibrate_action = QAction("Calibrate minimap", menu)
+        quit_action = QAction("Quit", menu)
         self.cursor_action.toggled.connect(self._cursor_toggled)
         self.dragon_action.toggled.connect(self._dragon_toggled)
         self.jungler_action.toggled.connect(self._jungler_toggled)

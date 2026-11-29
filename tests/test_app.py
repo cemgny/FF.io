@@ -18,5 +18,14 @@ def test_poll_wait_keeps_a_fixed_rate():
 
 
 def test_toggle_alert_texts():
-    assert toggle_alert("İMLEÇ KİLİDİ", True) == Alert("İMLEÇ KİLİDİ AÇIK", "big")
-    assert toggle_alert("EJDERHA UYARILARI", False) == Alert("EJDERHA UYARILARI KAPALI", "big")
+    assert toggle_alert("CURSOR LOCK", True) == Alert("CURSOR LOCK ON", "big")
+    assert toggle_alert("DRAGON ALERTS", False) == Alert("DRAGON ALERTS OFF", "big")
+
+
+def test_app_name_is_feeder():
+    from lolhelper import APP_NAME
+    from lolhelper.tray import STATUS_TEXT
+
+    assert APP_NAME == "Feeder.io"
+    assert STATUS_TEXT["waiting"] == "Feeder.io – Waiting for a game"
+    assert STATUS_TEXT["active"] == "Feeder.io – Active"

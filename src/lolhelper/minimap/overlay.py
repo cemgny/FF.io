@@ -13,7 +13,7 @@ REACH_FILL = QColor(230, 40, 40, 50)
 REACH_EDGE = QColor(230, 40, 40, 200)
 MARKER = QColor(255, 60, 60, 255)
 TEXT_UNKNOWN = "JUNGLER ?"
-TEXT_DEAD = "JUNGLER ÖLÜ"
+TEXT_DEAD = "JUNGLER DEAD"
 
 
 class MinimapOverlay(OverlayWindow):
@@ -60,6 +60,6 @@ class MinimapOverlay(OverlayWindow):
             painter.setBrush(QBrush())
             painter.setPen(QPen(MARKER, 3))
             painter.drawEllipse(QPointF(cx, cy), r_icon, r_icon)
-            draw_outlined_text(painter, f"{int(v.seconds_ago)} sn", r_icon, cx, cy - r_icon * 2.2,
+            draw_outlined_text(painter, f"{int(v.seconds_ago)}s", r_icon, cx, cy - r_icon * 2.2,
                                fill=MARKER, outline_px=2)
         painter.end()

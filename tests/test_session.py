@@ -29,7 +29,7 @@ def test_new_game_resets_dragon_alerts():
     g.on_raw(raw(600, kills=[(500, "B1")]))
     g.on_raw(raw(601, kills=[(500, "B1")]))
     g.on_raw(raw(230))
-    assert g.on_raw(raw(241)) == [Alert("EJDERHA 60 SN", "big")]
+    assert g.on_raw(raw(241)) == [Alert("DRAGON IN 60s", "big")]
 
 
 def test_long_api_gap_resets_dragon_alerts():
@@ -46,7 +46,7 @@ def test_single_missed_poll_keeps_the_next_alert():
     g.on_raw(raw(240.3 - 0.5))
     g.on_raw(None)  # one request timed out
     assert g.state == "active"
-    assert g.on_raw(raw(240.8)) == [Alert("EJDERHA 60 SN", "big")]
+    assert g.on_raw(raw(240.8)) == [Alert("DRAGON IN 60s", "big")]
 
 
 def test_game_clock_advances_and_caps():
@@ -79,4 +79,4 @@ def test_reenabling_dragon_alerts_does_not_burst():
     g.on_raw(raw(241))
     s.dragon_alerts_enabled = True
     assert g.on_raw(raw(272)) == []  # 30 s mark crossed while disabled: stays silent
-    assert g.on_raw(raw(286)) == [Alert("EJDERHA 15 SN", "big")]
+    assert g.on_raw(raw(286)) == [Alert("DRAGON IN 15s", "big")]

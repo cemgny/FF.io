@@ -13,7 +13,7 @@ from .importer import editable_pages, import_item_set, import_runes, import_spel
 from .session import ChampSelectState, ChampSelectView, build_view, parse_session
 
 log = logging.getLogger(__name__)
-CHOOSE_PAGE = "Rünlerin yazılacağı sayfayı seç"
+CHOOSE_PAGE = "Choose the rune page Feeder.io may use"
 
 
 def start_thread(fn: Callable[[], None]) -> None:
@@ -103,7 +103,7 @@ class ChampSelectController(QObject):
         key = champion.key if champion else str(build.champion_id)
         name = champion.name if champion else f"#{build.champion_id}"
         self._busy = True
-        self._status = "Yükleniyor…"
+        self._status = "Importing…"
         self._refresh()
 
         def work() -> None:
@@ -134,7 +134,7 @@ class ChampSelectController(QObject):
 
     def _on_choices(self, choices) -> None:
         self._choices = list(choices)
-        self._status = CHOOSE_PAGE if choices else "Düzenlenebilir rün sayfası bulunamadı"
+        self._status = CHOOSE_PAGE if choices else "No editable rune page found"
         self._refresh()
 
     def on_page_chosen(self, page_id: int) -> None:

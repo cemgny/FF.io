@@ -103,7 +103,7 @@ def test_import_without_page_shows_chooser_then_imports_after_choice():
     assert ("PATCH", "/lol-champ-select/v1/session/my-selection") in writes
     assert ("PUT", "/lol-item-sets/v1/item-sets/222/sets") in writes
     assert panel.views[-1][1] is None
-    assert panel.views[-1][2] == "Rünler yüklendi · Spell'ler ayarlandı · Item seti yüklendi"
+    assert panel.views[-1][2] == "Runes imported · Spells set · Item set imported"
 
 
 def test_import_saves_new_page_id():

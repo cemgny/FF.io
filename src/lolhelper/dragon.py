@@ -85,9 +85,9 @@ class DragonAlerts:
         if not crossed:
             return []
         mark = min(crossed)
-        prefix = "ELDER" if state.is_elder else "EJDERHA"
+        prefix = "ELDER" if state.is_elder else "DRAGON"
         if mark == 0:
-            return [Alert(f"{prefix} DOĞDU", "big")]
+            return [Alert(f"{prefix} SPAWNED", "big")]
         if mark in self._s.dragon_thresholds:
-            return [Alert(f"{prefix} {mark} SN", "big")]
+            return [Alert(f"{prefix} IN {mark}s", "big")]
         return [Alert(f"{prefix} {mark}", "countdown")]

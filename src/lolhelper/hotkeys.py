@@ -37,10 +37,10 @@ def parse_hotkey(s: str) -> tuple[int, int]:
             continue
         code = _vk(token)
         if code is None or vk is not None:
-            raise ValueError(f"geçersiz kısayol: {s!r}")
+            raise ValueError(f"invalid hotkey: {s!r}")
         vk = code
     if vk is None:
-        raise ValueError(f"kısayolda tuş yok: {s!r}")
+        raise ValueError(f"hotkey has no key: {s!r}")
     return mods, vk
 
 
@@ -63,7 +63,7 @@ class HotkeyManager(QAbstractNativeEventFilter):
             return False
         hotkey_id = self._next_id
         if not self._win.register_hotkey(hotkey_id, mods, vk):
-            log.warning("kısayol başka bir program tarafından kullanılıyor: %s", spec)
+            log.warning("hotkey already used by another program: %s", spec)
             return False
         self._next_id += 1
         self._callbacks[hotkey_id] = callback
