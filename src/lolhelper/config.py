@@ -60,6 +60,7 @@ class Settings:
     build_panel_enabled: bool = True
     build_panel_bp: list[int] = field(default_factory=list)
     hotkey_build_panel: str = "ctrl+alt+b"
+    jungler_sound_enabled: bool = True
 
 
 # Largest sensible value per numeric field.

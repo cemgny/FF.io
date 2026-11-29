@@ -42,6 +42,18 @@ def _samples(kind: str) -> list[float]:
             * min(1.0, t / (RATE * 0.005)) * math.exp(-t / (RATE * 0.18))
             for t in range(n)
         ]
+    if kind == "caution":  # two short descending tones, a little buzzy so it cuts through game audio
+        out = []
+        for freq, length in ((1318.5, 0.11), (0.0, 0.04), (987.8, 0.16)):
+            n = int(RATE * length)
+            for t in range(n):
+                if not freq:
+                    out.append(0.0)
+                    continue
+                env = min(1.0, t / (RATE * 0.004)) * min(1.0, (n - t) / (RATE * 0.02))
+                x = 2 * math.pi * freq * t / RATE
+                out.append(env * (0.7 * math.sin(x) + 0.2 * math.sin(2 * x) + 0.1 * math.sin(3 * x)))
+        return out
     n = int(RATE * 0.06)  # tick: short, bright click
     return [math.sin(2 * math.pi * 1600 * t / RATE) * math.exp(-t / (RATE * 0.012)) for t in range(n)]
 
@@ -87,7 +99,7 @@ class AlertSound:
 
     def prepare(self) -> None:
         """Write the sound files once at start-up (never on the GUI thread mid-game)."""
-        for kind in ("chime", "tick"):
+        for kind in ("chime", "tick", "caution"):
             path = self._dir / f"{kind}.wav"
             if not path.exists():
                 try:
@@ -97,7 +109,11 @@ class AlertSound:
 
     def play(self, alert: Alert, enabled: bool, volume: int) -> None:
         kind = sound_for(alert)
-        if not enabled or kind is None:
+        if kind is not None:
+            self.play_kind(kind, enabled, volume)
+
+    def play_kind(self, kind: str, enabled: bool, volume: int) -> None:
+        if not enabled:
             return
         path = self._dir / f"{kind}.wav"
         try:

@@ -149,3 +149,61 @@ def test_next_game_with_same_jungler_starts_clean(midgame):
     session.on_raw(midgame, now=60.0)  # same ten champions again
     c.on_raw(session, CLIENT, now=60.0)
     assert tracker.view(700).status == "never"
+
+
+def test_jungler_coming_into_view_plays_caution_once_per_appearance(midgame):
+    spotted = []
+    s = Settings(minimap_rect_bp=list(DEFAULT_MINIMAP_BP))
+    session = GameSession(s)
+    tracker = JunglerTracker(s.jungler_speed, s.jungler_unknown_fraction)
+    c = MinimapController(s, FakeStore(), FakeWorker(), tracker, FakeOverlay(), run_async=lambda fn: fn(),
+                          on_jungler_spotted=lambda: spotted.append(1))
+    session.on_raw(midgame, now=10.0)
+    c.on_raw(session, CLIENT, now=10.0)
+    g = lambda t: [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)]  # noqa: E731
+    c.on_sightings(10.1, g(0))
+    c.on_sightings(10.3, g(0))
+    c.tick(now=10.4)
+    assert spotted == [1]
+    c.tick(now=11.5)                       # still the same appearance (or just faded): no repeat
+    c.on_sightings(11.6, g(0))
+    c.tick(now=11.7)
+    assert spotted == [1]
+    c.tick(now=12.5)
+
+
+def test_caution_needs_the_jungler_to_have_been_out_of_sight(midgame):
+    spotted = []
+    s = Settings(minimap_rect_bp=list(DEFAULT_MINIMAP_BP))
+    session = GameSession(s)
+    tracker = JunglerTracker(s.jungler_speed, s.jungler_unknown_fraction)
+    c = MinimapController(s, FakeStore(), FakeWorker(), tracker, FakeOverlay(), run_async=lambda fn: fn(),
+                          on_jungler_spotted=lambda: spotted.append(1))
+    session.on_raw(midgame, now=10.0)
+    c.on_raw(session, CLIENT, now=10.0)
+    sight = [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)]
+    c.on_sightings(10.1, sight)
+    c.on_sightings(10.3, sight)
+    c.tick(now=10.4)
+    session.on_raw(midgame, now=25.0)       # 15 s of fog later it shows up again
+    c.on_raw(session, CLIENT, now=25.0)
+    c.on_sightings(25.1, sight)
+    c.on_sightings(25.3, sight)
+    c.tick(now=25.4)
+    assert spotted == [1, 1]
+
+
+def test_caution_respects_the_setting(midgame):
+    spotted = []
+    s = Settings(minimap_rect_bp=list(DEFAULT_MINIMAP_BP), jungler_sound_enabled=False)
+    session = GameSession(s)
+    tracker = JunglerTracker(s.jungler_speed, s.jungler_unknown_fraction)
+    c = MinimapController(s, FakeStore(), FakeWorker(), tracker, FakeOverlay(), run_async=lambda fn: fn(),
+                          on_jungler_spotted=lambda: spotted.append(1))
+    session.on_raw(midgame, now=10.0)
+    c.on_raw(session, CLIENT, now=10.0)
+    sight = [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)]
+    c.on_sightings(10.1, sight)
+    c.on_sightings(10.3, sight)
+    c.tick(now=10.4)
+    assert spotted == []

@@ -12,7 +12,9 @@ from .geometry import Rect, geometry_from_bp
 from .tracker import JunglerTracker
 
 
-ICON_RETRY_S = 30.0  # retry icons that failed to download (CDN hiccup) this often during a game
+ICON_RETRY_S = 30.0
+OUT_OF_SIGHT_S = 3.0        # the jungler must have been out of view this long to count as "appearing"
+CAUTION_COOLDOWN_S = 10.0   # never more than one caution sound per 10 s  # retry icons that failed to download (CDN hiccup) this often during a game
 
 
 def start_thread(fn: Callable[[], None]) -> None:
@@ -23,7 +25,8 @@ class MinimapController(QObject):
     _icons_ready = Signal(object)
 
     def __init__(self, settings: Settings, store, worker, tracker: JunglerTracker, overlay,
-                 run_async: Callable[[Callable[[], None]], None] = start_thread):
+                 run_async: Callable[[Callable[[], None]], None] = start_thread,
+                 on_jungler_spotted: Callable[[], None] | None = None):
         super().__init__()
         self._s = settings
         self._store = store
@@ -39,6 +42,9 @@ class MinimapController(QObject):
         self._next_retry = 0.0
         self._now = 0.0
         self.needs_calibration = False
+        self._on_spotted = on_jungler_spotted
+        self._last_visible: float | None = None
+        self._last_caution: float | None = None
         self._icons_ready.connect(self._apply_icons)
 
     def _hide(self) -> None:
@@ -56,6 +62,7 @@ class MinimapController(QObject):
                 self._roster = None
                 self._icons_missing = False
                 self._tracker.reset(None, None)
+                self._last_visible = self._last_caution = None
             self.needs_calibration = False
             self._hide()
             return
@@ -127,4 +134,12 @@ class MinimapController(QObject):
             self._overlay.set_view(None)
             return
         clock = self._session.game_clock(now)
-        self._overlay.set_view(None if clock is None else self._tracker.view(clock))
+        view = None if clock is None else self._tracker.view(clock)
+        self._overlay.set_view(view)
+        if view is not None and view.status == "visible":
+            appeared = self._last_visible is None or now - self._last_visible >= OUT_OF_SIGHT_S
+            cooled = self._last_caution is None or now - self._last_caution >= CAUTION_COOLDOWN_S
+            if appeared and cooled and self._s.jungler_sound_enabled and self._on_spotted is not None:
+                self._last_caution = now
+                self._on_spotted()
+            self._last_visible = now

@@ -133,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:
         vision,
         JunglerTracker(settings.jungler_speed, settings.jungler_unknown_fraction),
         MinimapOverlay(),
+        on_jungler_spotted=lambda: sound.play_kind("caution", settings.sound_enabled, settings.sound_volume),
     )
     calibration: dict[str, CalibrationWindow | None] = {"window": None}
     calibration_offered = {"done": False}

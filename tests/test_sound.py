@@ -45,3 +45,12 @@ def test_prepare_writes_both_sounds_and_play_never_raises(tmp_path):
     (tmp_path / "blocked").write_text("a file, not a folder")
     broken = AlertSound(tmp_path / "blocked" / "sounds", play=FakePlayer())
     broken.play(Alert("DRAGON IN 60s", "big"), enabled=True, volume=70)  # must not raise
+
+
+def test_caution_sound(tmp_path):
+    player = FakePlayer()
+    s = AlertSound(tmp_path, play=player)
+    s.play_kind("caution", enabled=True, volume=80)
+    assert player.played == ["caution.wav"] and player.volume == 0.8
+    with wave.open(str(tmp_path / "caution.wav")) as w:
+        assert 0.2 < w.getnframes() / w.getframerate() < 0.8

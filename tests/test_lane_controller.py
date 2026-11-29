@@ -112,3 +112,16 @@ def test_miss_alerts_can_be_turned_off():
     session.on_raw(game(t=315.0), now=115.0)
     c.on_sightings(115.0, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
     assert alerts == []
+
+
+def test_miss_alerts_for_every_lane_even_as_jungler():
+    c, hud, alerts, _ = make()
+    r = game(position="JUNGLE", t=300.0, enemy_mid_pos="TOP")   # B1 (Zed) plays TOP, I am the jungler
+    session = feed(c, r, now=100.0)
+    top = (1100.0, 9000.0)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", top, 0.95), Sighting("ChampA2", "ORDER", (1100.0, 8000.0), 0.95)])
+    session.on_raw(game(position="JUNGLE", t=311.0, enemy_mid_pos="TOP"), now=111.0)
+    c.on_sightings(111.0, [Sighting("ChampA2", "ORDER", (1100.0, 8000.0), 0.95)])
+    assert [a.text for a in alerts] == ["TOP MISSING"]
+    c.tick(111.0)
+    assert hud.views[-1] is None  # no lane HUD for a jungler, but the alert still came
