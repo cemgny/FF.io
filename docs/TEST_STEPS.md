@@ -39,7 +39,7 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       🔴 ölü, ⚪ gri = henüz bilgi yok. Jungler oynarken de görünmeli. Tepsi → **Lane status dots** ile aç/kapat.
       (Botlara karşı özel oyunda pozisyon bilgisi gelirse lane noktaları dolar; gelmezse yalnızca JNG çalışır.)
 - [ ] **Jungler takibi:** Ctrl+Alt+M ile minimap kalibrasyonu (bir kere). Düşman jungler sise girince kırmızı halka
-      + "Ns" + büyüyen alan; bir süre sonra "JUNGLER ?". Jungler minimapte **ilk göründüğünde uyarı sesi**
+      + "Ns" + büyüyen alan; bir süre sonra "JUNGLER ?". Jungler minimapte **belirince kılıç çekme sesi**
       (Tepsi → **Jungler spotted sound**).
 - [ ] **Lane göstergeleri** (bir lane şampiyonuyla): karelerin **üstünde** "NEXT WAVE m:ss" (cannon dalgasında
       "· CANNON"), "PUSH SAFE / PUSH RISKY / WAVE INCOMING / EVEN WAVE", altın yetince "ITEM …g · <item>", canın
