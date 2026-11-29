@@ -38,6 +38,9 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Oyun içi ayarlar (⚙, yeni):** objektif karelerinin solundaki çark ikonuna tıkla → AYARLAR paneli yukarı açılır;
       bir satıra tıklayınca o özellik açılır/kapanır (tepsi menüsüyle aynı anda güncellenir); çarka tekrar ya da
       panel dışına tıklayınca kapanır. Alt-tab gerekmez.
+- [ ] **Overlay boyutu (yeni):** ⚙ panelinin altındaki **Overlay size − / +** ile %60–200 arası (10'ar); kareler,
+      noktalar, lane göstergesi, build paneli ve ejderha yazısı birlikte büyür/küçülür. Kareler yukarı doğru büyür,
+      item paneline binmez. Tepside de **Overlay size** alt menüsünde hazır boyutlar var.
 - [ ] **Ekran paylaşımı (yeni):** Discord/OBS paylaşımında ve ekran görüntüsünde overlayler görünüyor; sadece
       minimapteki jungler işaretleri görünmez (takip kendi çizimini okumasın diye). Ayarlar → **Hide from screen
       capture** açılınca hepsi paylaşımdan gizlenir.

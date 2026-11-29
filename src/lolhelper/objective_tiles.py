@@ -53,9 +53,19 @@ def pos_from_point(client: Rect, point: tuple[int, int]) -> list[int]:
     return [round((point[0] - (cl + cr) / 2) * 10000 / h), round((point[1] - ct) * 10000 / h)]
 
 
-def tile_size(client: Rect, configured_px: int) -> int:
-    """The configured size, or (0 = auto) the size of an ability icon at this height."""
-    return configured_px if configured_px > 0 else max(16, round(REF_TILE_PX * (client[3] - client[1]) / REF_HEIGHT))
+def tile_size(client: Rect, configured_px: int, scale: int = 100) -> int:
+    """The configured size, or (0 = auto) the size of an ability icon at this height; times the overlay size."""
+    base = configured_px if configured_px > 0 else REF_TILE_PX * (client[3] - client[1]) / REF_HEIGHT
+    return max(12, round(base * scale / 100))
+
+
+def row_origin(client: Rect, settings) -> tuple[int, int, int]:
+    """(x, y, tile px) of the objective tiles row at the user's overlay size. A resized row keeps its bottom edge
+    (it grows upward, away from the item panel), so the saved spot means the same at every size."""
+    base = tile_size(client, settings.objective_tile_px)
+    px = tile_size(client, settings.objective_tile_px, settings.overlay_scale)
+    x, y = tiles_origin(client, settings.objective_tiles_pos)
+    return x, y - (px - base), px
 
 
 def clamp_into(client: Rect, x: int, y: int, w: int, h: int) -> tuple[int, int]:
@@ -74,6 +84,7 @@ class ObjectiveTiles(OverlayWindow):
         self._icons: dict[str, QPixmap | None] = {}
         self._client: Rect = (0, 0, 1, 1)
         self._px = 44
+        self.lift = 0          # how far a bigger overlay size raised the row (the saved spot is the 100% one)
         self._move_mode = False
         self._press: QPoint | None = None
         self.last_texts: list[str] = []
@@ -93,12 +104,16 @@ class ObjectiveTiles(OverlayWindow):
             self.show()
         self.update()
 
-    def place(self, client: Rect, pos: list[int], tile_px: int) -> None:
-        self._client, self._px = client, tile_px
+    def place(self, client: Rect, pos: list[int], tile_px: int, lift: int = 0) -> None:
+        x, y = tiles_origin(client, pos)
+        self.place_at(client, x, y - lift, tile_px, lift)
+
+    def place_at(self, client: Rect, x: int, y: int, tile_px: int, lift: int = 0) -> None:
+        self._client, self._px, self.lift = client, tile_px, lift
         self.setFixedSize(2 * tile_px + GAP + 2 * MARGIN, tile_px + 2 * MARGIN)
         if self._move_mode:
             return
-        self.move(*clamp_into(client, *tiles_origin(client, pos), self.width(), self.height()))
+        self.move(*clamp_into(client, x, y, self.width(), self.height()))
 
     def tile_rect(self, i: int) -> QRect:
         return QRect(MARGIN + i * (self._px + GAP), MARGIN, self._px, self._px)
@@ -125,7 +140,7 @@ class ObjectiveTiles(OverlayWindow):
         else:
             x, y = clamp_into(self._client, self.x(), self.y(), self.width(), self.height())
             self.move(x, y)
-            self.moved.emit(pos_from_point(self._client, (x, y)))
+            self.moved.emit(pos_from_point(self._client, (x, y + self.lift)))
 
     def showEvent(self, event):
         if self._move_mode:
@@ -260,10 +275,14 @@ class ObjectiveTilesController:
         self._next_load = now + ICON_RETRY_S
         self._run(work)
 
+    def _place(self, client) -> None:
+        px = tile_size(client, self._s.objective_tile_px, self._s.overlay_scale)
+        self._tiles.place(client, self._s.objective_tiles_pos, px, lift=px - tile_size(client, self._s.objective_tile_px))
+
     def set_move_mode(self, on: bool, client) -> None:
         self.move_mode = on
         if client is not None:
-            self._tiles.place(client, self._s.objective_tiles_pos, tile_size(client, self._s.objective_tile_px))
+            self._place(client)
         self._tiles.set_move_mode(on)
 
     def tick(self, session, client, now: float, lol_in_front: bool) -> None:
@@ -286,5 +305,5 @@ class ObjectiveTilesController:
         if not active or not lol_in_front:
             self._tiles.set_states(None, {})
             return
-        self._tiles.place(client, self._s.objective_tiles_pos, tile_size(client, self._s.objective_tile_px))
+        self._place(client)
         self._tiles.set_states(objective_tiles(replace(snap, game_time=clock), self._s), self._icons)

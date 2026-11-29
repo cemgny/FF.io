@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from . import overlay
@@ -27,6 +27,9 @@ def _icon() -> QIcon:
     p.drawEllipse(2, 2, 28, 28)
     p.end()
     return QIcon(pm)
+
+
+SIZE_PRESETS = (80, 90, 100, 110, 125, 150)   # the gear panel steps through 60-200% in 10s
 
 
 class LolTray(QSystemTrayIcon):
@@ -86,6 +89,17 @@ class LolTray(QSystemTrayIcon):
         menu.addAction(self.jungler_sound_action)
         menu.addAction(self.build_action)
         menu.addAction(self.capture_action)
+        size_menu = menu.addMenu("Overlay size")
+        group = QActionGroup(size_menu)
+        group.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
+        self.size_actions: list[QAction] = []
+        for value in SIZE_PRESETS:
+            action = QAction(f"{value}%", size_menu, checkable=True)
+            action.setActionGroup(group)
+            action.triggered.connect(lambda _=False, v=value: self._size_chosen(v))
+            size_menu.addAction(action)
+            self.size_actions.append(action)
+        self._size_group = group
         menu.addSeparator()
         menu.addAction(calibrate_action)
         menu.addAction(self.move_objectives_action)
@@ -122,6 +136,10 @@ class LolTray(QSystemTrayIcon):
             action.blockSignals(True)
             action.setChecked(value)
             action.blockSignals(False)
+        for action, preset in zip(getattr(self, "size_actions", []), SIZE_PRESETS):
+            action.blockSignals(True)
+            action.setChecked(preset == self._settings.overlay_scale)
+            action.blockSignals(False)
 
     def set_status(self, state: str) -> None:
         self.setToolTip(STATUS_TEXT.get(state, STATUS_TEXT["waiting"]))
@@ -135,6 +153,11 @@ class LolTray(QSystemTrayIcon):
     def _dragon_toggled(self, checked: bool) -> None:
         self._settings.dragon_alerts_enabled = checked
         self._on_change()
+
+    def _size_chosen(self, value: int) -> None:
+        self._settings.overlay_scale = value
+        self._on_change()
+        self.sync()
 
     def _capture_toggled(self, checked: bool) -> None:
         self._settings.hide_from_capture = checked

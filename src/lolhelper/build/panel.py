@@ -22,11 +22,18 @@ WIDTH = 250
 ICON = 36
 BG = QColor(9, 13, 19, 225)
 GOLD_DARK = QColor(120, 90, 40)
-STYLE = f"""
-QLabel {{ color: rgb(205,214,224); font-family: 'Segoe UI'; font-size: 11px; }}
-QLabel#title {{ color: rgb(200,170,110); font-family: '{ALERT_FONT_FAMILY}'; font-size: 12px; font-weight: 700; }}
-QLabel#name {{ color: white; font-size: 12px; font-weight: 600; }}
+
+
+def _style(k: float = 1.0) -> str:
+    small, big = max(8, round(11 * k)), max(9, round(12 * k))
+    return f"""
+QLabel {{ color: rgb(205,214,224); font-family: 'Segoe UI'; font-size: {small}px; }}
+QLabel#title {{ color: rgb(200,170,110); font-family: '{ALERT_FONT_FAMILY}'; font-size: {big}px; font-weight: 700; }}
+QLabel#name {{ color: white; font-size: {big}px; font-weight: 600; }}
 """
+
+
+STYLE = _style()
 
 
 def item_tooltip(item_id: int, names) -> str:
@@ -36,13 +43,13 @@ def item_tooltip(item_id: int, names) -> str:
 
 
 class BuildRow(QWidget):
-    def __init__(self, item_id: int, reason: str, names, images):
+    def __init__(self, item_id: int, reason: str, names, images, icon: int = ICON):
         super().__init__()
         self.item_id, self.reason = item_id, reason
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(8)
-        row.addWidget(IconTile(ICON, images.local(names.item_icon_url(item_id)), "", fallback=names.item_name(item_id)))
+        row.setSpacing(round(icon * 0.22))
+        row.addWidget(IconTile(icon, images.local(names.item_icon_url(item_id)), "", fallback=names.item_name(item_id)))
         text = QVBoxLayout()
         text.setSpacing(0)
         name = QLabel(names.item_name(item_id))
@@ -72,6 +79,8 @@ class BuildPanel(QWidget):
         self._move_mode = False
         self._press: QPoint | None = None
         self._styled = False
+        self._scale = 1.0
+        self._last: tuple | None = None   # (suggestions, names, images), to rebuild the rows at a new size
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 10)
         lay.setSpacing(6)
@@ -81,6 +90,23 @@ class BuildPanel(QWidget):
         self._rows = QVBoxLayout()
         self._rows.setSpacing(6)
         lay.addLayout(self._rows)
+
+    def set_scale(self, f: float) -> None:
+        """The user's overlay size (1.0 = 100%): fonts, icons and width follow it."""
+        if abs(f - self._scale) < 1e-6:
+            return
+        self._scale = f
+        self.setStyleSheet(_style(f))
+        self.setFixedWidth(round(WIDTH * f))
+        self.layout().setContentsMargins(round(10 * f), round(8 * f), round(10 * f), round(10 * f))
+        if self._last is not None:
+            suggestions, names, images = self._last
+            for t in self.tiles:
+                t.setParent(None)
+                t.deleteLater()
+            self.tiles = []
+            if suggestions or self._move_mode:
+                self.set_suggestions(suggestions, names, images)
 
     def place(self, client: Rect, bp: list[int], _icon: int = ICON) -> None:
         self._client = client
@@ -94,19 +120,21 @@ class BuildPanel(QWidget):
         if not suggestions and not self._move_mode:
             self.hide()
             return
+        self._last = (suggestions, names, images)
         key = [(s.item_id, s.reason) for s in suggestions]
         if key != [(t.item_id, t.reason) for t in self.tiles]:
             for t in self.tiles:
                 t.setParent(None)
                 t.deleteLater()
-            self.tiles = [BuildRow(s.item_id, s.reason, names, images) for s in suggestions]
+            icon = round(ICON * self._scale)
+            self.tiles = [BuildRow(s.item_id, s.reason, names, images, icon) for s in suggestions]
             for t in self.tiles:
                 self._rows.addWidget(t)
                 t.show()
             layout = self.layout()
             layout.invalidate()
             layout.activate()
-            h = layout.totalHeightForWidth(WIDTH)
+            h = layout.totalHeightForWidth(self.width())
             self.setFixedHeight(h if h > 0 else layout.totalSizeHint().height())
         if not self.isVisible():
             self.show()

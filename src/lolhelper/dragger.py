@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .objective_tiles import clamp_into, pos_from_point, tiles_origin
+from .objective_tiles import clamp_into, pos_from_point, row_origin
 
 Rect = tuple[int, int, int, int]
 TICK_MS = 16
@@ -77,8 +77,7 @@ def tiles_group_target(settings, tiles, followers: list, client_fn: Callable[[],
 
     def origin() -> tuple[int, int]:
         state["client"] = client_fn()
-        at = (tiles.x(), tiles.y()) if tiles.isVisible() else tiles_origin(state["client"],
-                                                                          settings.objective_tiles_pos)
+        at = (tiles.x(), tiles.y()) if tiles.isVisible() else row_origin(state["client"], settings)[:2]
         state["at"] = at
         return at
 
@@ -87,7 +86,8 @@ def tiles_group_target(settings, tiles, followers: list, client_fn: Callable[[],
         x, y = clamp_into(client, x, y, tiles.width(), tiles.height())
         dx, dy = x - state["at"][0], y - state["at"][1]
         state["at"] = (x, y)
-        settings.objective_tiles_pos = pos_from_point(client, (x, y))  # the next tick places everything from it
+        # the next tick places everything from it; a bigger overlay size raised the row by tiles.lift
+        settings.objective_tiles_pos = pos_from_point(client, (x, y + getattr(tiles, "lift", 0)))
         for w in (tiles, *followers):
             if w.isVisible():
                 w.move(w.x() + dx, w.y() + dy)

@@ -55,6 +55,7 @@ class Settings:
     lane_hud_enabled: bool = True
     miss_alerts_enabled: bool = True
     lane_dots_enabled: bool = True
+    overlay_scale: int = 100          # "Overlay size" in percent: every in-game overlay grows or shrinks with it
     hide_from_capture: bool = False   # True: screen shares / screenshots skip the overlays (the minimap marks always)
     miss_unseen_s: float = 10.0
     wave_interval_s: float = 30.0
@@ -65,6 +66,8 @@ class Settings:
     jungler_sound_enabled: bool = True
 
 
+OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP = 60, 200, 10
+
 # Largest sensible value per numeric field.
 _MAXIMUMS: dict[str, float] = {
     "vision_fps": 15,
@@ -74,6 +77,7 @@ _MAXIMUMS: dict[str, float] = {
     "objective_tiles_pos": 20000,
     "objective_tile_px": 128,
     "build_panel_bp": 10000,
+    "overlay_scale": OVERLAY_SCALE_MAX,
 }
 
 # Smallest sensible value per numeric field; anything lower falls back to the default.
@@ -93,6 +97,7 @@ _MINIMUMS: dict[str, float] = {
     "wave_interval_s": 5,
     "recall_s": 1,
     "build_panel_bp": 0,
+    "overlay_scale": OVERLAY_SCALE_MIN,
     "vision_fps": 1,
     "jungler_speed": 100,
     "jungler_unknown_fraction": 0.05,

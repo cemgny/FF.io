@@ -149,3 +149,55 @@ def test_hide_from_capture_is_a_switch_in_the_tray_and_the_gear_panel(qtbot, mon
     assert not action.isChecked()
     action.trigger()
     assert s.hide_from_capture is True and applied == [True] and saved == [1]
+
+
+def make_sized(qtbot, scale=100):
+    gear, panel = Gear(), SettingsPanel()
+    qtbot.addWidget(gear)
+    qtbot.addWidget(panel)
+    actions = [FakeAction("Sound", True)]
+    state = {"scale": scale}
+    inp = FakeInput()
+    qs = QuickSettings(gear, panel, lambda: actions, inp, scale=lambda: state["scale"],
+                       set_scale=lambda v: state.update(scale=v))
+    qs.place(TILES, PX, CLIENT)
+    qs.set_active(True)
+    return qs, gear, panel, state, inp
+
+
+def test_size_row_steps_the_overlay_size(qtbot):
+    qs, gear, panel, state, inp = make_sized(qtbot)
+    click(qs, inp, center(gear))
+    assert panel.size_value == 100
+    plus, minus = panel.size_button(+1), panel.size_button(-1)
+    click(qs, inp, (panel.x() + plus.center().x(), panel.y() + plus.center().y()))
+    assert state["scale"] == 110 and panel.isVisible()
+    click(qs, inp, (panel.x() + minus.center().x(), panel.y() + minus.center().y()))
+    click(qs, inp, (panel.x() + minus.center().x(), panel.y() + minus.center().y()))
+    assert state["scale"] == 90
+
+
+def test_size_stops_at_its_limits(qtbot):
+    qs, gear, panel, state, inp = make_sized(qtbot, scale=200)
+    click(qs, inp, center(gear))
+    plus = panel.size_button(+1)
+    click(qs, inp, (panel.x() + plus.center().x(), panel.y() + plus.center().y()))
+    assert state["scale"] == 200
+
+
+def test_tray_has_overlay_size_presets(qtbot):
+    from lolhelper.config import Settings
+    from lolhelper.tray import LolTray
+
+    class Lock:
+        enabled = False
+
+    saved, s = [], Settings()
+    tray = LolTray(s, Lock(), on_quit=lambda: None, on_change=lambda: saved.append(1))
+    presets = {a.text(): a for a in tray.size_actions}
+    assert "100%" in presets and presets["100%"].isChecked()
+    presets["125%"].trigger()
+    assert s.overlay_scale == 125 and saved == [1]
+    s.overlay_scale = 150
+    tray.sync()
+    assert presets["150%"].isChecked() and not presets["125%"].isChecked()

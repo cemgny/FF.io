@@ -137,6 +137,12 @@ class AlertOverlay(OverlayWindow):
     def current_text(self) -> str | None:
         return self._text
 
+    def set_scale(self, f: float) -> None:
+        """The user's overlay size (1.0 = 100%)."""
+        if abs(f - getattr(self, "_user_scale", 1.0)) > 1e-6:
+            self._user_scale = f
+            self.update()
+
     def show_alert(self, alert: Alert, duration_ms: int) -> None:
         self._text = alert.text
         self._kind = alert.kind
@@ -155,7 +161,7 @@ class AlertOverlay(OverlayWindow):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         scale = COUNTDOWN_SCALE if self._kind == "countdown" else 1.0
-        size = max(12, int(self.height() * FONT_HEIGHT * scale))
+        size = max(12, int(self.height() * FONT_HEIGHT * scale * getattr(self, "_user_scale", 1.0)))
         draw_outlined_text(painter, self._text, size, self.width() / 2, self.height() * TEXT_Y,
                            fill=LEAGUE_GOLD, outline_px=ALERT_OUTLINE_PX,
                            family=ALERT_FONT_FAMILY, weight=QFont.Weight.Bold)

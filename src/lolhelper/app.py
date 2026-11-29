@@ -35,7 +35,7 @@ from .minimap.overlay import MinimapOverlay
 from .minimap.tracker import JunglerTracker
 from .minimap.worker import VisionWorker
 from .objective_tiles import ICON_URLS as OBJECTIVE_ICON_URLS
-from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, tile_size, tiles_origin
+from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, row_origin
 from .lane.controller import LaneController
 from .dragger import TICK_MS as DRAG_TICK_MS
 from .dragger import ShiftDrag, panel_target, tiles_group_target
@@ -266,15 +266,18 @@ def main(argv: list[str] | None = None) -> int:
         now = time.monotonic()
         front = bool(hwnd) and winutil.foreground_window() == hwnd
         objectives.tick(session, client, now, lol_in_front=front)
-        anchor = ((*tiles_origin(client, settings.objective_tiles_pos), tile_size(client, settings.objective_tile_px), client)
-                  if client else None)
+        scale = settings.overlay_scale / 100
+        lane_hud.set_scale(scale)
+        build_panel.set_scale(scale)
+        overlay.set_scale(scale)
+        row = row_origin(client, settings) if client else None
+        anchor = (*row, client) if row else None
         lane.on_raw(session, now, lol_in_front=front, anchor=anchor)
         lane.tick(now)
         builds.tick(session, client, now, front)
         in_game = client is not None and front and session.state == "active"
-        if client is not None:
-            quick.place(tiles_origin(client, settings.objective_tiles_pos),
-                        tile_size(client, settings.objective_tile_px), client)
+        if row is not None:
+            quick.place(row[:2], row[2], client)
         quick.set_active(in_game)
 
     def role_build(champion_key: str, position: str | None):
@@ -342,7 +345,13 @@ def main(argv: list[str] | None = None) -> int:
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
                       on_move_objectives=move_objectives, on_move_build_panel=move_build_panel)
     tiles_window.finish_requested.connect(lambda: tray.move_objectives_action.setChecked(False))
-    quick = QuickSettings(gear, settings_panel, tray.toggle_actions, winutil.drag_input)
+    def set_overlay_scale(value: int) -> None:
+        settings.overlay_scale = value
+        persist()
+        tray.sync()
+
+    quick = QuickSettings(gear, settings_panel, tray.toggle_actions, winutil.drag_input,
+                          scale=lambda: settings.overlay_scale, set_scale=set_overlay_scale)
     build_panel.finish_requested.connect(lambda: tray.move_build_action.setChecked(False))
 
     def toggle_cursor_lock() -> None:

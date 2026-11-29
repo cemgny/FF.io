@@ -12,6 +12,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 
+from .config import OVERLAY_SCALE_MAX, OVERLAY_SCALE_MIN, OVERLAY_SCALE_STEP
 from .objective_tiles import MARGIN, TILE_BG, clamp_into
 from .overlay import OverlayWindow
 
@@ -80,6 +81,7 @@ class SettingsPanel(OverlayWindow):
     def __init__(self):
         super().__init__()
         self.items: list[tuple[str, bool]] = []
+        self.size_value: int | None = None   # shown as a last "Overlay size" row when set
         self._px = 44
         self._resize()
 
@@ -91,7 +93,8 @@ class SettingsPanel(OverlayWindow):
 
     def _resize(self) -> None:
         w = max(180, round(self._px * 4.6))
-        self.setFixedSize(w, self._title_h() + len(self.items) * self._row_h() + 10)
+        footer = self._row_h() + 6 if self.size_value is not None else 0
+        self.setFixedSize(w, self._title_h() + len(self.items) * self._row_h() + footer + 10)
 
     def set_scale(self, tile_px: int) -> None:
         if tile_px != self._px:
@@ -105,6 +108,36 @@ class SettingsPanel(OverlayWindow):
             if resize:
                 self._resize()
             self.update()
+
+    def set_size_value(self, value: int | None) -> None:
+        if value != self.size_value:
+            resize = (value is None) != (self.size_value is None)
+            self.size_value = value
+            if resize:
+                self._resize()
+            self.update()
+
+    def _footer_rect(self) -> QRectF:
+        return QRectF(4, self._title_h() + 4 + len(self.items) * self._row_h() + 6, self.width() - 8, self._row_h())
+
+    def size_button(self, sign: int) -> QRectF:
+        """The − (sign -1) or + (sign +1) button of the size row, in panel coordinates."""
+        r = self._footer_rect()
+        b = r.height() * 0.8
+        plus = QRectF(r.right() - 6 - b, r.center().y() - b / 2, b, b)
+        if sign > 0:
+            return plus
+        return QRectF(plus.left() - b * 2.6 - b, plus.top(), b, b)
+
+    def size_at(self, x: int, y: int) -> int | None:
+        """+1 / -1 when a screen point is on the size row's + / − button."""
+        if self.size_value is None:
+            return None
+        local = QPointF(x - self.x(), y - self.y())
+        for sign in (-1, 1):
+            if self.size_button(sign).contains(local):
+                return sign
+        return None
 
     def row_rect(self, i: int) -> QRectF:
         return QRectF(4, self._title_h() + 4 + i * self._row_h(), self.width() - 8, self._row_h())
@@ -151,6 +184,22 @@ class SettingsPanel(OverlayWindow):
             p.drawEllipse(QPointF(knob_x, pill.center().y()), h * 0.38, h * 0.38)
             p.setPen(TEXT if on else MUTED)
             p.drawText(r.adjusted(6, 0, -(pill.width() + 14), 0), Qt.AlignmentFlag.AlignVCenter, label)
+        if self.size_value is not None:
+            f = self._footer_rect()
+            p.setPen(QPen(BORDER, 1))
+            p.drawLine(QPointF(f.left() + 4, f.top() - 3), QPointF(f.right() - 4, f.top() - 3))
+            p.setPen(TEXT)
+            p.drawText(f.adjusted(6, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, "Overlay size")
+            minus, plus = self.size_button(-1), self.size_button(1)
+            for b, sign in ((minus, "−"), (plus, "+")):
+                p.setPen(QPen(GOLD, 1.2))
+                p.setBrush(OFF)
+                p.drawRoundedRect(b, 3, 3)
+                p.setPen(GOLD_BRIGHT)
+                p.drawText(b, Qt.AlignmentFlag.AlignCenter, sign)
+            p.setPen(TEXT)
+            p.drawText(QRectF(minus.right(), f.top(), plus.left() - minus.right(), f.height()),
+                       Qt.AlignmentFlag.AlignCenter, f"{self.size_value}%")
         p.end()
 
 
@@ -159,8 +208,10 @@ class QuickSettings:
     (the tray's own action, so both stay in step), a click anywhere else closes the panel."""
 
     def __init__(self, gear: Gear, panel: SettingsPanel, actions: Callable[[], list],
-                 read_input: Callable[[], tuple[bool, bool, tuple[int, int]]]):
+                 read_input: Callable[[], tuple[bool, bool, tuple[int, int]]],
+                 scale: Callable[[], int] | None = None, set_scale: Callable[[int], None] | None = None):
         self._gear, self._panel = gear, panel
+        self._scale, self._set_scale = scale, set_scale
         self._actions = actions
         self._read = read_input
         self._was_down = False
@@ -199,6 +250,8 @@ class QuickSettings:
 
     def _refresh(self) -> None:
         self._panel.set_items([(a.text(), a.isChecked()) for a in self._actions()])
+        if self._scale is not None:
+            self._panel.set_size_value(self._scale())
 
     def _open(self) -> None:
         self._refresh()
@@ -223,6 +276,14 @@ class QuickSettings:
             self._close() if self.is_open else self._open()
             return
         if not self.is_open:
+            return
+        sign = self._panel.size_at(x, y)
+        if sign is not None:
+            now = self._scale()
+            new = max(OVERLAY_SCALE_MIN, min(OVERLAY_SCALE_MAX, now + sign * OVERLAY_SCALE_STEP))
+            if new != now:
+                self._set_scale(new)
+                self._refresh()
             return
         row = self._panel.row_at(x, y)
         if row is not None:

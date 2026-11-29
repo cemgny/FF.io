@@ -90,7 +90,7 @@ class FakeTiles:
     def set_states(self, states, icons):
         self.states.append(states)
 
-    def place(self, client, bp, px):
+    def place(self, client, bp, px, lift=0):
         self.placed.append((client, list(bp), px))
 
 
