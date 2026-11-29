@@ -1,0 +1,97 @@
+"""When the NEXT ITEMS panel shows, and what it suggests (recomputed when items change)."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+
+from PySide6.QtCore import QObject, Signal
+
+from ..config import Settings
+from ..lane.controller import OPGG_POSITION
+from .rules import RULES_FILE, load_rules, suggest
+
+
+def _start_thread(fn) -> None:
+    threading.Thread(target=fn, name="build-profile", daemon=True).start()
+
+
+class BuildController(QObject):
+    _build_ready = Signal(object)
+
+    def __init__(self, settings: Settings, panel, static, images,
+                 base_build_loader: Callable[[str, str | None], object],
+                 run_async=_start_thread, rules: dict | None = None):
+        super().__init__()
+        self._s = settings
+        self._panel = panel
+        self._static = static
+        self._images = images
+        self._load_build = base_build_loader
+        self._run = run_async
+        self._rules = rules or load_rules(RULES_FILE)
+        self._key: str | None = None
+        self._base = None
+        self._inputs = None
+        self._suggestions: list = []
+        self._move_mode = False
+        self._build_ready.connect(self._on_build)
+
+    def _on_build(self, payload) -> None:
+        key, build = payload
+        if key == self._key:
+            self._base = build
+            self._inputs = None  # recompute with the base build
+
+    def _hide(self) -> None:
+        self._panel.set_suggestions([], self._static, self._images)
+
+    def set_move_mode(self, on: bool, client) -> None:
+        self._move_mode = on
+        if client is not None:
+            self._panel.place(client, self._s.build_panel_bp)
+        self._panel.set_move_mode(on)
+
+    def tick(self, session, client, now: float, lol_in_front: bool) -> None:
+        if self._move_mode:  # the user is dragging it into place: keep it up, whatever has focus
+            self._panel.set_suggestions(self._suggestions, self._static, self._images)
+            return
+        snap = session.snapshot
+        me = snap.active_player if snap else None
+        if (not self._s.build_panel_enabled or session.state != "active" or snap is None or me is None
+                or client is None or not lol_in_front):
+            self._hide()
+            return
+        profile_key = (me.champion_key, OPGG_POSITION.get(me.position.upper()))
+        if profile_key != self._key:
+            self._key, self._base, self._inputs = profile_key, None, None
+            key = profile_key
+
+            def work() -> None:
+                try:
+                    build = self._load_build(*key)
+                except Exception:  # noqa: BLE001 - no stats: counters still work
+                    build = None
+                self._build_ready.emit((key, build))
+
+            self._run(work)
+        enemies = [p for p in snap.players if p.team and p.team != me.team]
+        inputs = (me.item_ids, tuple((p.champion_key, p.item_ids, p.kills, p.deaths) for p in enemies), self._base)
+        if inputs != self._inputs:
+            self._inputs = inputs
+            my_id = self._static.champion_id_for_key(me.champion_key) or 0
+            self._suggestions = suggest(my_id, self._base, me.item_ids, enemies, self._static, self._rules)
+            urls = [self._static.item_icon_url(s.item_id) for s in self._suggestions]
+
+            def fetch_icons() -> None:
+                for url in urls:
+                    if url:
+                        self._images.fetch(url)
+
+            self._run(fetch_icons)
+        self._panel.place(client, self._s.build_panel_bp)
+        self._panel.set_suggestions(self._suggestions, self._static, self._images)
+
+    def toggle(self) -> bool:
+        self._s.build_panel_enabled = not self._s.build_panel_enabled
+        return self._s.build_panel_enabled

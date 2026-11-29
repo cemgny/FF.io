@@ -5,8 +5,8 @@ recordings/*
 __pycache__/
 *.pyc
 .pytest_cache/
-dist/
-build/
+/dist/
+/build/
 *.egg-info/
 samples/
 cache/
