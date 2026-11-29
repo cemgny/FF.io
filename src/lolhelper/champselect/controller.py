@@ -10,6 +10,7 @@ from PySide6.QtCore import QObject, Signal
 
 from ..config import Settings
 from .importer import editable_pages, import_item_set, import_runes, import_spells
+from .panel import view_icon_urls
 from .session import ChampSelectState, ChampSelectView, build_view, parse_session
 
 log = logging.getLogger(__name__)
@@ -27,7 +28,7 @@ class ChampSelectController(QObject):
 
     def __init__(self, settings: Settings, persist: Callable[[], None], lcu, static, stats_factory, panel,
                  run_async: Callable[[Callable[[], None]], None] = start_thread,
-                 place: Callable[[object], None] | None = None):
+                 place: Callable[[object], None] | None = None, images=None):
         super().__init__()
         self._s = settings
         self._persist = persist
@@ -39,6 +40,7 @@ class ChampSelectController(QObject):
         self._panel = panel
         self._run = run_async
         self._place = place or (lambda p: None)
+        self._images = images or _NoImages()
         self._state: ChampSelectState | None = None
         self._view: ChampSelectView | None = None
         self._choices: list[tuple[int, str]] | None = None
@@ -62,6 +64,7 @@ class ChampSelectController(QObject):
         def work() -> None:
             try:
                 view = build_view(state, self._stats_for_patch())
+                self._images.prefetch(view_icon_urls(view, self._static))  # icons on disk before showing
             except Exception:  # noqa: BLE001 - bad data must not kill the panel
                 log.exception("champion select view failed")
                 return
@@ -87,7 +90,7 @@ class ChampSelectController(QObject):
     def _refresh(self) -> None:
         if self._view is None:
             return
-        self._panel.show_view(self._view, self._static, self._choices, self._status)
+        self._panel.show_view(self._view, self._static, self._images, self._choices, self._status)
         self._place(self._panel)
         self._panel.show()
 
@@ -143,3 +146,11 @@ class ChampSelectController(QObject):
         self._choices = None
         self._status = ""
         self.on_import_all()
+
+
+class _NoImages:
+    def prefetch(self, urls) -> None:
+        pass
+
+    def local(self, url):
+        return None

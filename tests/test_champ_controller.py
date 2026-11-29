@@ -15,8 +15,9 @@ class FakePanel:
     def __init__(self):
         self.views, self.hidden, self.visible = [], 0, False
 
-    def show_view(self, view, names, choices, status):
+    def show_view(self, view, names, images, choices, status):
         self.views.append((view, choices, status))
+        self.images = images
 
     def show(self):
         self.visible = True
@@ -47,11 +48,40 @@ class FakeStats:
 class FakeStatic:
     version = "16.23.1"
 
+    def champion_icon_url(self, i):
+        return f"u:champ:{i}"
+
+    def item_icon_url(self, i):
+        return f"u:item:{i}"
+
+    def rune_icon_url(self, i):
+        return f"u:rune:{i}"
+
+    def shard_icon_url(self, i):
+        return f"u:shard:{i}"
+
+    def spell_icon_url(self, i):
+        return f"u:spell:{i}"
+
+    def ability(self, key, slot):
+        return (slot, f"u:ability:{key}:{slot}")
+
     def load(self):
         return True
 
     def champion(self, cid):
         return Champion(64, "LeeSin", "Lee Sin") if cid == 64 else None
+
+
+class FakeImages:
+    def __init__(self):
+        self.prefetched = []
+
+    def prefetch(self, urls):
+        self.prefetched += [u for u in urls if u]
+
+    def local(self, url):
+        return None
 
 
 def make(settings=None, lcu=None):
@@ -63,8 +93,10 @@ def make(settings=None, lcu=None):
         ("GET", "/lol-item-sets/v1/item-sets/222/sets"): (200, ITEMSETS),
     })
     panel = FakePanel()
+    images = FakeImages()
     c = ChampSelectController(s, lambda: saved.append(s.rune_page_id), lcu, FakeStatic(), lambda v: stats, panel,
-                              run_async=lambda fn: fn(), place=lambda p: None)
+                              run_async=lambda fn: fn(), place=lambda p: None, images=images)
+    c.test_images = images
     return c, s, panel, lcu, stats, saved
 
 
@@ -132,3 +164,10 @@ def test_import_ignored_without_build():
     c, _, panel, lcu, _, _ = make()
     c.on_import_all()
     assert lcu.calls == [] and panel.views == []
+
+
+def test_icons_are_downloaded_before_the_view_is_shown():
+    c, _, panel, _, _, _ = make()
+    c.on_lcu("ChampSelect", SESSION)
+    assert "u:champ:64" in c.test_images.prefetched and "u:ability:LeeSin:Q" in c.test_images.prefetched
+    assert panel.images is c.test_images

@@ -22,6 +22,7 @@ from .dragon import Alert
 from .hotkeys import HotkeyManager
 from .champselect.controller import ChampSelectController
 from .champselect.ddragon import StaticData
+from .champselect.images import ImageStore
 from .champselect.lcu import LcuClient, LcuWorker, find_lockfile
 from .champselect.panel import ChampSelectPanel
 from .champselect.stats import StatsService
@@ -150,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     champ = ChampSelectController(
         settings, persist, lcu, StaticData(cache / "ddragon"),
         lambda version: StatsService(cache / "stats", version, settings.stats_tier),
-        champ_panel, place=place_champ_panel,
+        champ_panel, place=place_champ_panel, images=ImageStore(cache / "img"),
     )
     lcu_worker.changed.connect(champ.on_lcu)
     champ_panel.import_all.connect(champ.on_import_all)

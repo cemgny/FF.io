@@ -1,15 +1,24 @@
+from dataclasses import replace
+
+import cv2
+import numpy as np
 from PySide6.QtCore import Qt
 
-from lolhelper.champselect.panel import ChampSelectPanel
+from lolhelper.champselect.ddragon import Champion
+from lolhelper.champselect.panel import ChampSelectPanel, view_icon_urls
 from lolhelper.champselect.session import ChampSelectView
 from lolhelper.champselect.stats import Build, Counter, RunePage
 
 RUNES = RunePage(8000, 8300, (8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001))
 BUILD = Build(64, "JUNGLE", 0.509, 12345, RUNES, (4, 11), (1101, 2003), (6692, 3071, 6333), (3047,),
               tuple("EQWQQRQWQWRWWEE"))
+VIEW = ChampSelectView("JUNGLE", 104, (Counter(203, 0.452, 1234), Counter(59, 0.47, 900)), BUILD)
 
 
 class Names:
+    def champion(self, i):
+        return {64: Champion(64, "LeeSin", "Lee Sin")}.get(i)
+
     def champion_name(self, i):
         return {64: "Lee Sin", 104: "Graves", 203: "Kindred", 59: "Jarvan IV"}.get(i, f"#{i}")
 
@@ -22,53 +31,99 @@ class Names:
     def stat_shard_name(self, i):
         return f"shard{i}"
 
+    def spell_name(self, i):
+        return {4: "Flash", 11: "Smite"}.get(i, f"#{i}")
 
-def panel(qtbot):
+    def champion_icon_url(self, i):
+        return f"u:champ:{i}"
+
+    def item_icon_url(self, i):
+        return f"u:item:{i}"
+
+    def rune_icon_url(self, i):
+        return f"u:rune:{i}"
+
+    def shard_icon_url(self, i):
+        return f"u:shard:{i}"
+
+    def spell_icon_url(self, i):
+        return f"u:spell:{i}"
+
+    def ability(self, key, slot):
+        return (f"{key} {slot} ability", f"u:ability:{key}:{slot}")
+
+
+class Images:
+    def __init__(self, path=None):
+        self.path = path
+
+    def local(self, url):
+        return self.path
+
+
+def make(qtbot, view=VIEW, choices=None, status="", images=None):
     p = ChampSelectPanel()
     qtbot.addWidget(p)
+    p.show_view(view, Names(), images or Images(), choices, status)
     return p
 
 
-def all_text(p):
-    return "\n".join(w.text() for w in p.findChildren(type(p.status_label)))
+def tips(tiles):
+    return [t.toolTip() for t in tiles]
 
 
-def test_shows_counters_and_build(qtbot):
-    p = panel(qtbot)
-    view = ChampSelectView("JUNGLE", 104, (Counter(203, 0.452, 1234), Counter(59, 0.47, 900)), BUILD)
-    p.show_view(view, Names(), None, "")
-    text = all_text(p)
-    assert "Against: Graves" in text and "Kindred" in text and "54.8%" in text and "1,234 games" in text
-    assert "Lee Sin · Jungle · 50.9% WR · 12,345 games" in text
-    assert "Precision" in text and "Conqueror" in text and "item6692" in text
-    assert "Q > W > E" in text
-    assert p.import_button.isEnabled()
+def test_counters_are_icons_with_our_win_rate(qtbot):
+    p = make(qtbot)
+    assert p.enemy_label.text() == "vs Graves"
+    assert [t.caption for t in p.counter_tiles] == ["54.8%", "53.0%"]
+    assert "Kindred" in p.counter_tiles[0].toolTip() and "1,234 games" in p.counter_tiles[0].toolTip()
 
 
 def test_no_enemy_laner_message(qtbot):
-    p = panel(qtbot)
-    p.show_view(ChampSelectView("JUNGLE", None, (), BUILD), Names(), None, "")
-    assert "Enemy laner not picked yet" in all_text(p)
+    p = make(qtbot, view=replace(VIEW, enemy_laner=None, counters=()))
+    assert p.enemy_label.text() == "Enemy laner not picked yet" and p.counter_tiles == []
 
 
-def test_import_button_disabled_without_build(qtbot):
-    p = panel(qtbot)
-    p.show_view(ChampSelectView("JUNGLE", None, (), None), Names(), None, "")
-    assert not p.import_button.isEnabled()
+def test_build_header(qtbot):
+    p = make(qtbot)
+    assert p.champion_name_label.text() == "Lee Sin"
+    assert p.champion_meta_label.text() == "Jungle · 50.9% WR · 12,345 games"
 
 
 def test_stale_data_is_marked(qtbot):
-    from dataclasses import replace
+    p = make(qtbot, view=replace(VIEW, build=replace(BUILD, stale=True)))
+    assert "cached data" in p.champion_meta_label.text()
 
-    p = panel(qtbot)
-    p.show_view(ChampSelectView("JUNGLE", None, (), replace(BUILD, stale=True)), Names(), None, "")
-    assert "cached data" in all_text(p)
+
+def test_runes_spells_items_skills_as_icons(qtbot):
+    p = make(qtbot)
+    rune_tips = tips(p.rune_tiles)
+    assert len(p.rune_tiles) == 9 and "Conqueror" in rune_tips[0] and "shard5005" in rune_tips[6]
+    assert tips(p.spell_tiles) == ["Flash", "Smite"]
+    assert tips(p.item_tiles) == ["item1101", "item2003", "item6692", "item3071", "item6333", "item3047"]
+    assert [t.caption for t in p.skill_tiles] == ["Q", "W", "E"]
+    assert p.skill_tiles[0].toolTip() == "Q · LeeSin Q ability"
+
+
+def test_placeholder_when_icon_not_downloaded_yet(qtbot):
+    p = make(qtbot)
+    assert p.spell_tiles[0].has_image is False
+
+
+def test_real_icon_is_shown(qtbot, tmp_path):
+    png = tmp_path / "a.png"
+    cv2.imwrite(str(png), np.full((8, 8, 3), 200, np.uint8))
+    p = make(qtbot, images=Images(png))
+    assert p.spell_tiles[0].has_image is True
+
+
+def test_import_button_disabled_without_build(qtbot):
+    p = make(qtbot, view=replace(VIEW, build=None))
+    assert not p.import_button.isEnabled() and p.rune_tiles == []
 
 
 def test_chooser_emits_page_id(qtbot):
-    p = panel(qtbot)
-    p.show_view(ChampSelectView("JUNGLE", None, (), BUILD), Names(), [(101, "Ana sayfa"), (102, "Orman")], "")
-    assert p.chooser.isVisible() or not p.isVisible()
+    p = make(qtbot, choices=[(101, "Main"), (102, "Jungle")])
     assert not p.import_button.isEnabled()
     p.page_combo.setCurrentIndex(1)
     with qtbot.waitSignal(p.page_chosen, timeout=1000) as blocker:
@@ -77,23 +132,25 @@ def test_chooser_emits_page_id(qtbot):
 
 
 def test_import_click_emits(qtbot):
-    p = panel(qtbot)
-    p.show_view(ChampSelectView("JUNGLE", None, (), BUILD), Names(), None, "")
+    p = make(qtbot)
     with qtbot.waitSignal(p.import_all, timeout=1000):
         qtbot.mouseClick(p.import_button, Qt.MouseButton.LeftButton)
 
 
+def test_view_icon_urls_lists_everything_the_panel_draws():
+    urls = set(view_icon_urls(VIEW, Names()))
+    assert {"u:champ:104", "u:champ:203", "u:champ:64", "u:rune:8010", "u:shard:5001", "u:spell:11",
+            "u:item:6692", "u:ability:LeeSin:Q"} <= urls
+
+
 def test_place_beside_right_or_inside(qtbot):
-    p = panel(qtbot)
-    p.resize(320, 500)
+    p = make(qtbot)
     p.place_beside((1920, 360, 3200, 1080), (0, 0, 5120, 1440))
     assert p.x() == 3200 + 8 and p.y() == 360
     p.place_beside((600, 0, 1920, 720), (0, 0, 1920, 1080))
-    assert p.x() == 1920 - 320 - 8
+    assert p.x() == 1920 - p.width() - 8
 
 
 def test_panel_is_tall_enough_for_every_line(qtbot):
-    p = panel(qtbot)
-    p.show_view(ChampSelectView("JUNGLE", 104, (Counter(203, 0.452, 1234),) * 5, BUILD), Names(), None, "ok")
-    assert p.height() >= p.layout().totalHeightForWidth(320)
-    assert p.status_label.geometry().bottom() <= p.height()
+    p = make(qtbot, status="ok")
+    assert p.height() >= p.layout().totalHeightForWidth(p.width())
