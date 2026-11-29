@@ -114,3 +114,17 @@ def test_worker_reports_client_gone(qtbot):
     client.get = lambda path: (0, None)
     w.step()
     assert seen[-1] == ("None", None)
+
+
+def test_worker_attaches_the_map_of_the_lobby(qtbot):
+    class Client(FakeClient):
+        def get(self, path):
+            if path.endswith("gameflow/v1/session"):
+                return (200, {"gameData": {"queue": {"mapId": 12}}})
+            return super().get(path)
+
+    w = LcuWorker(Client("ChampSelect", {"localPlayerCellId": 0}))
+    seen = []
+    w.changed.connect(lambda phase, sess: seen.append(sess))
+    w.step()
+    assert seen[-1]["_mapId"] == 12

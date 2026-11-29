@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 
 PHASE_PATH = "/lol-gameflow/v1/gameflow-phase"
 SESSION_PATH = "/lol-champ-select/v1/session"
+GAMEFLOW_SESSION_PATH = "/lol-gameflow/v1/session"
 CLIENT_EXE = "leagueclientux.exe"
 DEFAULT_DIRS = [Path(f"{d}:/Riot Games/League of Legends") for d in "CDEF"]
 PHASE_POLL_S = 2.0
@@ -133,14 +134,25 @@ class LcuWorker(QThread):
         self._stop = threading.Event()
         self._last: tuple[str, object] | None = None
         self.phase = "None"
+        self._map_id: int | None = None
 
     def step(self) -> None:
         status, phase = self._client.get(PHASE_PATH)
         phase = phase if status == 200 and isinstance(phase, str) else "None"
         session = None
-        if phase == "ChampSelect":
+        if phase != "ChampSelect":
+            self._map_id = None
+        else:
+            if self._map_id is None:  # which map this lobby is for (11 = Summoner's Rift); once per lobby
+                g_status, flow = self._client.get(GAMEFLOW_SESSION_PATH)
+                try:
+                    self._map_id = int(flow["gameData"]["queue"]["mapId"]) if g_status == 200 else None
+                except (KeyError, TypeError, ValueError):
+                    self._map_id = None
             s_status, body = self._client.get(SESSION_PATH)
-            session = body if s_status == 200 and isinstance(body, dict) else None
+            session = dict(body) if s_status == 200 and isinstance(body, dict) else None
+            if session is not None and self._map_id is not None:
+                session["_mapId"] = self._map_id
         self.phase = phase
         if (phase, session) != self._last:
             self._last = (phase, session)

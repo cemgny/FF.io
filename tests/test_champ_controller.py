@@ -221,3 +221,17 @@ def test_failed_build_is_retried_on_the_next_poll():
     assert panel.views == []
     c.on_lcu("ChampSelect", SESSION)
     assert panel.views
+
+
+def test_not_shown_outside_summoners_rift():
+    import copy
+
+    c, _, panel, _, _, _ = make()
+    aram = copy.deepcopy(SESSION)
+    aram["_mapId"] = 12
+    c.on_lcu("ChampSelect", aram)
+    assert panel.views == [] and not panel.visible
+    rift = copy.deepcopy(SESSION)
+    rift["_mapId"] = 11
+    c.on_lcu("ChampSelect", rift)
+    assert panel.visible

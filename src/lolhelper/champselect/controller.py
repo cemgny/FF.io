@@ -15,6 +15,7 @@ from .session import ChampSelectState, ChampSelectView, build_view, parse_sessio
 
 log = logging.getLogger(__name__)
 CHOOSE_PAGE = "Choose the rune page Feeder.io may use"
+SUMMONERS_RIFT = 11  # builds and counters are Summoner's Rift data: hide the panel in ARAM, Arena, …
 
 
 def start_thread(fn: Callable[[], None]) -> None:
@@ -63,7 +64,8 @@ class ChampSelectController(QObject):
         self._phase = phase
         if entering:
             self._reload_static = True  # pick up a new patch's champions/items in a long-running app
-        if phase != "ChampSelect" or not self._s.champ_select_enabled:
+        rift = not isinstance(session, dict) or session.get("_mapId", SUMMONERS_RIFT) == SUMMONERS_RIFT
+        if phase != "ChampSelect" or not self._s.champ_select_enabled or not rift:
             self._state, self._view, self._choices, self._status = None, None, None, ""
             self._panel.hide()
             return
