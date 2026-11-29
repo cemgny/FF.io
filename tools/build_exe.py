@@ -1,10 +1,11 @@
-"""Build the shareable Windows app: dist/Feeder.io/Feeder.io.exe and dist/Feeder.io-<version>.zip.
+"""Build the shareable Windows app: dist/Feeder.io-<version>.zip (staged in build/stage/Feeder.io).
 
 Run from the repository root with the project venv (PyInstaller is in the "build" extra):
 
     .venv\\Scripts\\python tools\\build_exe.py
 
-The zip never contains settings.json, cache/ or feeder.log: every friend starts clean.
+The zip never contains settings.json, cache/ or feeder.log: every friend starts clean. The app is staged
+under build/, so a copy someone is running from dist/ (or anywhere) is never touched.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
+STAGE = BUILD / "stage"
 NAME = "Feeder.io"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 PERSONAL = ("settings.json", "cache", "feeder.log")   # created by a run; never shipped
@@ -89,14 +91,14 @@ def build() -> Path:
         "--icon", str(icon),
         "--paths", str(ROOT / "src"),
         "--collect-data", "lolhelper",
-        "--distpath", str(DIST),
+        "--distpath", str(STAGE),
         "--workpath", str(BUILD / "pyinstaller"),
         "--specpath", str(BUILD / "pyinstaller"),
         "--exclude-module", "tkinter",
         "--exclude-module", "pytest",
         str(launcher),
     ])
-    app_dir = DIST / NAME
+    app_dir = STAGE / NAME
     for pattern in TRIM:
         for f in app_dir.glob(pattern):
             f.unlink()
@@ -105,6 +107,7 @@ def build() -> Path:
 
 
 def make_zip(app_dir: Path) -> Path:
+    DIST.mkdir(exist_ok=True)
     target = DIST / f"{NAME}-{version()}.zip"
     target.unlink(missing_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
