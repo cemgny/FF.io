@@ -62,15 +62,22 @@ class BuildController(QObject):
                 self._on_move_end()
             else:
                 self.set_move_mode(False, client)
+        snap = session.snapshot
+        me = snap.active_player if snap else None
+        in_game = self._s.build_panel_enabled and session.state == "active" and snap is not None and me is not None
+        if in_game:
+            self._update(snap, me)  # always, also in move mode: it must follow a new champion and new items
         if self._move_mode:  # the user is dragging it into place: keep it up, whatever has focus
             self._panel.set_suggestions(self._suggestions, self._static, self._images)
             return
-        snap = session.snapshot
-        me = snap.active_player if snap else None
-        if (not self._s.build_panel_enabled or session.state != "active" or snap is None or me is None
-                or client is None or not lol_in_front):
+        if not in_game or client is None or not lol_in_front:
             self._hide()
             return
+        self._panel.place(client, self._s.build_panel_bp)
+        self._panel.set_suggestions(self._suggestions, self._static, self._images)
+
+    def _update(self, snap, me) -> None:
+        """Load the base build when the champion/role changes; recompute suggestions when items change."""
         profile_key = (me.champion_key, OPGG_POSITION.get(me.position.upper()))
         if profile_key != self._key:
             self._key, self._base, self._inputs = profile_key, None, None
@@ -98,8 +105,6 @@ class BuildController(QObject):
                         self._images.fetch(url)
 
             self._run(fetch_icons)
-        self._panel.place(client, self._s.build_panel_bp)
-        self._panel.set_suggestions(self._suggestions, self._static, self._images)
 
     def toggle(self) -> bool:
         self._s.build_panel_enabled = not self._s.build_panel_enabled

@@ -120,3 +120,19 @@ def test_move_mode_ends_by_itself_when_the_game_ends(static):
     assert ended == []
     c.tick(GameSession(Settings()), None, 2.0, False)   # left the match: no game data any more
     assert ended == [1]
+
+
+def test_move_mode_never_freezes_the_suggestions(static):
+    # Move mode once stayed on into the next game and kept showing the last champion's items.
+    c, panel, _, loads = make(static)
+    panel.set_move_mode = lambda on: None
+    tick(c, game())
+    before = panel.calls[-1]
+    c.set_move_mode(True, (0, 0, 2000, 1000))
+    tick(c, game(enemy_items=FULL_AD), front=False)            # enemies bought armour-pen items
+    assert panel.calls[-1] != before
+    r = game()
+    r["allPlayers"][0]["rawChampionName"] = "game_character_displayname_Ahri"
+    r["allPlayers"][0]["championName"] = "Ahri"
+    tick(c, r, front=False)                                    # next game, another champion
+    assert loads[-1] == "Ahri"
