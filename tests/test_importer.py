@@ -1,0 +1,121 @@
+import json
+from pathlib import Path
+
+from lolhelper.champselect.importer import editable_pages, import_item_set, import_runes, import_spells
+from lolhelper.champselect.stats import Build, RunePage
+
+FIX = Path(__file__).parent / "fixtures" / "lcu"
+RUNES = RunePage(8000, 8300, (8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001))
+BUILD = Build(64, "JUNGLE", 0.51, 12345, RUNES, (4, 11), (1101, 2003), (6692, 3071, 6333), (3047,), tuple("QWEQQRQWQWRWWEE"))
+
+
+class FakeLcu:
+    def __init__(self, responses=None, down=False):
+        self.responses = responses or {}
+        self.down, self.calls = down, []
+
+    def _do(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if self.down:
+            return (0, None)
+        return self.responses.get((method, path), (200, None))
+
+    def get(self, path):
+        return self._do("GET", path)
+
+    def put(self, path, json):
+        return self._do("PUT", path, json)
+
+    def post(self, path, json):
+        return self._do("POST", path, json)
+
+    def patch(self, path, json):
+        return self._do("PATCH", path, json)
+
+    def delete(self, path):
+        return self._do("DELETE", path)
+
+
+def pages():
+    return (200, json.loads((FIX / "pages.json").read_text(encoding="utf-8")))
+
+
+def writes(lcu):
+    return [(m, p) for m, p, _ in lcu.calls if m != "GET"]
+
+
+def test_editable_pages_excludes_presets():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    assert editable_pages(lcu) == [(101, "Ana sayfa"), (102, "Orman"), (103, "Destek")]
+
+
+def test_runes_put_to_dedicated_page_only():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    result, page_id = import_runes(lcu, 102, RUNES)
+    assert result.ok and result.message == "Rünler yüklendi" and page_id == 102
+    assert writes(lcu) == [("PUT", "/lol-perks/v1/pages/102")]
+    body = lcu.calls[-1][2]
+    assert body["name"] == "LoL Helper" and body["primaryStyleId"] == 8000 and body["subStyleId"] == 8300
+    assert body["selectedPerkIds"] == list(RUNES.perks) and body["current"] is True
+
+
+def test_runes_put_fails_then_delete_and_post_same_page():
+    lcu = FakeLcu({
+        ("GET", "/lol-perks/v1/pages"): pages(),
+        ("PUT", "/lol-perks/v1/pages/102"): (400, {"message": "no"}),
+        ("POST", "/lol-perks/v1/pages"): (200, {"id": 555}),
+    })
+    result, page_id = import_runes(lcu, 102, RUNES)
+    assert result.ok and page_id == 555
+    assert writes(lcu) == [("PUT", "/lol-perks/v1/pages/102"), ("DELETE", "/lol-perks/v1/pages/102"), ("POST", "/lol-perks/v1/pages")]
+
+
+def test_missing_dedicated_page_asks_again_and_writes_nothing():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    result, page_id = import_runes(lcu, 777, RUNES)
+    assert not result.ok and "yeniden seç" in result.message and page_id == 0
+    assert writes(lcu) == []
+
+
+def test_unset_page_writes_nothing():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    result, page_id = import_runes(lcu, 0, RUNES)
+    assert not result.ok and result.message == "Rün sayfası seçilmemiş" and writes(lcu) == []
+
+
+def test_preset_page_is_never_written():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    result, _ = import_runes(lcu, 900, RUNES)
+    assert not result.ok and writes(lcu) == []
+
+
+def test_spells_keep_flash_slot():
+    for current, wanted, expected in [((4, 12), (11, 4), (4, 11)), ((12, 4), (4, 11), (11, 4)), ((12, 14), (4, 11), (4, 11))]:
+        lcu = FakeLcu()
+        assert import_spells(lcu, current, wanted).ok
+        assert lcu.calls == [("PATCH", "/lol-champ-select/v1/session/my-selection",
+                              {"spell1Id": expected[0], "spell2Id": expected[1]})]
+
+
+def test_item_set_keeps_user_sets():
+    doc = json.loads((FIX / "itemsets.json").read_text(encoding="utf-8"))
+    lcu = FakeLcu({("GET", "/lol-item-sets/v1/item-sets/222/sets"): (200, doc)})
+    result = import_item_set(lcu, 222, BUILD, "LeeSin", "Lee Sin")
+    assert result.ok and result.message == "Item seti yüklendi"
+    method, path, body = lcu.calls[-1]
+    assert (method, path) == ("PUT", "/lol-item-sets/v1/item-sets/222/sets")
+    assert body["accountId"] == 42
+    uids = [s["uid"] for s in body["itemSets"]]
+    assert uids[:2] == ["user-aaa", "user-bbb"] and body["itemSets"][:2] == doc["itemSets"][:2]
+    ours = body["itemSets"][2]
+    assert len(uids) == 3 and ours["uid"] == "lolhelper-LeeSin-JUNGLE" and ours["associatedChampions"] == [64]
+    assert ours["title"] == "LoL Helper – Lee Sin Orman"
+    assert [b["type"] for b in ours["blocks"]] == ["Başlangıç", "Çekirdek", "Bot"]
+    assert ours["blocks"][1]["items"][0] == {"id": "6692", "count": 1}
+
+
+def test_unreachable_client_message():
+    lcu = FakeLcu(down=True)
+    assert import_runes(lcu, 102, RUNES)[0].message == "İstemciye ulaşılamadı"
+    assert import_spells(lcu, (4, 12), (4, 11)).message == "İstemciye ulaşılamadı"
+    assert import_item_set(lcu, 222, BUILD, "LeeSin", "Lee Sin").message == "İstemciye ulaşılamadı"

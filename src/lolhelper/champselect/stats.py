@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 
 API = "https://lol-api-champion.op.gg/api/global/champions/ranked"
 POSITIONS = {"top": "TOP", "jungle": "JUNGLE", "middle": "MID", "bottom": "ADC", "utility": "SUPPORT"}
+POSITION_TR = {"TOP": "Üst", "JUNGLE": "Orman", "MID": "Orta", "ADC": "Nişancı", "SUPPORT": "Destek"}
 MIN_PICK_RATE = 0.05
 CACHE_TTL_S = 6 * 3600
 COUNTER_MIN_GAMES = 150

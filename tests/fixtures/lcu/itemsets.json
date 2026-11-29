@@ -1,0 +1,6 @@
+{"accountId": 42, "timestamp": 1700000000,
+ "itemSets": [
+  {"uid": "user-aaa", "title": "Benim Jinx", "associatedChampions": [222], "associatedMaps": [11], "blocks": [{"type": "x", "items": [{"id": "1055", "count": 1}]}]},
+  {"uid": "user-bbb", "title": "ARAM", "associatedChampions": [], "associatedMaps": [12], "blocks": []},
+  {"uid": "lolhelper-Graves-JUNGLE", "title": "LoL Helper – Graves Orman", "associatedChampions": [104], "associatedMaps": [11], "blocks": []}
+ ]}
