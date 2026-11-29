@@ -15,5 +15,6 @@ def test_no_source_file_is_gitignored():
         ["git", "ls-files", "--others", "--ignored", "--exclude-standard", "src", "tests"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout.split()
-    hidden = [p for p in out if "__pycache__" not in p and not p.endswith(".pyc")]
+    build_meta = ("__pycache__", ".egg-info/")
+    hidden = [p for p in out if not any(m in p for m in build_meta) and not p.endswith(".pyc")]
     assert hidden == []
