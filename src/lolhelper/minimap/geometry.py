@@ -10,6 +10,7 @@ MAP_SIZE = 14870.0
 ICON_RADIUS_FRACTION = 19 / 445  # measured: 38 px icons on a 445 px minimap
 FOUNTAIN = {"ORDER": (400.0, 420.0), "CHAOS": (14340.0, 14390.0)}
 MIN_SIDE_PX = 80
+MAX_ASPECT_ERROR = 0.05
 BP = 10000
 
 
@@ -55,6 +56,9 @@ def geometry_from_bp(client: Rect, bp: list[int]) -> MinimapGeometry | None:
     cl, ct, cr, cb = client
     w, h = cr - cl, cb - ct
     rect = (cl + round(l * w / BP), ct + round(t * h / BP), cl + round(r * w / BP), ct + round(b * h / BP))
-    if rect[2] - rect[0] < MIN_SIDE_PX or rect[3] - rect[1] < MIN_SIDE_PX:
+    w_px, h_px = rect[2] - rect[0], rect[3] - rect[1]
+    if w_px < MIN_SIDE_PX or h_px < MIN_SIDE_PX:
         return None
+    if abs(w_px - h_px) / max(w_px, h_px) > MAX_ASPECT_ERROR:
+        return None  # calibrated for another resolution/aspect: the minimap is square, so recalibrate
     return MinimapGeometry(rect)

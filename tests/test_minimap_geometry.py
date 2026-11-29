@@ -31,3 +31,9 @@ def test_from_bp_rejects_bad_lists():
     c = (0, 0, 1920, 1080)
     for bp in ([], [1, 2, 3], [5000, 0, 4000, 100], [0, 0, 10, 10], [0, 0, 20000, 5000]):
         assert geometry_from_bp(c, bp) is None
+
+
+def test_calibration_from_another_aspect_ratio_is_rejected():
+    bp = bp_from_rect((0, 0, 5120, 1440), (4663, 982, 5098, 1417))  # square on 32:9
+    assert geometry_from_bp((0, 0, 5120, 1440), bp) is not None
+    assert geometry_from_bp((0, 0, 1920, 1080), bp) is None  # would be 163x326: not a minimap

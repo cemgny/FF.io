@@ -54,12 +54,15 @@ class JunglerTracker:
             self._pending = None
         hit = next((s for s in sightings if s.champion_key == self._key and s.team == self._team), None)
         if hit is None:
+            self._pending = None  # a lone hit needs the very next frame to confirm it
             return
         pos = hit.map_xy
-        if self._pos is None or _dist(pos, self._pos) <= self._reach(game_time) + JUMP_SLACK:
-            self._accept(pos, game_time)
-        elif self._pending and _dist(pos, self._pending[0]) <= JUMP_SLACK:
-            self._accept(pos, game_time)
+        visible = self._pos is not None and self._from_sighting and game_time - self._last_time <= VISIBLE_FOR_S
+        if visible and _dist(pos, self._pos) <= self._reach(game_time) + JUMP_SLACK:
+            self._accept(pos, game_time)  # tracking a visible jungler frame by frame
+        elif (self._pending and game_time - self._pending[1] <= CONFIRM_WITHIN_S
+              and _dist(pos, self._pending[0]) <= JUMP_SLACK):
+            self._accept(pos, game_time)  # two consecutive frames agree
         else:
             self._pending = (pos, game_time)
 

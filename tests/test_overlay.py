@@ -35,3 +35,17 @@ def test_place_on_sets_geometry(qtbot):
     o.place_on((100, 50, 900, 500))
     g = o.geometry()
     assert (g.x(), g.y(), g.width(), g.height()) == (100, 50, 800, 450)
+
+
+def test_overlays_are_excluded_from_screen_capture(qtbot, monkeypatch):
+    # Our own drawings must never be read back by the minimap capture (it would track itself).
+    from lolhelper import overlay as ov
+
+    calls = []
+    monkeypatch.setattr(ov, "_native_windows", lambda: True)
+    monkeypatch.setattr(ov.winutil, "make_click_through", lambda h: calls.append(("click", h)))
+    monkeypatch.setattr(ov.winutil, "exclude_from_capture", lambda h: calls.append(("exclude", h)))
+    o = AlertOverlay()
+    qtbot.addWidget(o)
+    o.show_alert(Alert("X", "big"), 200)
+    assert ("exclude", int(o.winId())) in calls and ("click", int(o.winId())) in calls

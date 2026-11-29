@@ -64,3 +64,38 @@ def test_all_missing_returns_none(tmp_path):
 def test_garbage_bytes_are_not_an_icon(tmp_path):
     f = FakeFetch({"ahri_circle_7.png": b"<html>oops</html>", "ahri_circle_0.png": _png((2, 2, 2))})
     assert tuple(IconStore(tmp_path, fetch=f).icon("Ahri", 7)[0, 0]) == (2, 2, 2)
+
+
+def test_old_miss_marker_is_rechecked(tmp_path):
+    import os
+    import time
+
+    f = FakeFetch({})
+    store = IconStore(tmp_path, fetch=f)
+    assert store.icon("Ahri", 7) is None
+    for m in (tmp_path / "ahri").glob("*.miss"):
+        old = time.time() - 2 * 24 * 3600
+        os.utime(m, (old, old))
+    f.files["ahri_circle_7.png"] = _png((5, 5, 5))  # published later (e.g. after patch day)
+    assert tuple(IconStore(tmp_path, fetch=f).icon("Ahri", 7)[0, 0]) == (5, 5, 5)
+
+
+def test_stale_icon_is_refreshed_but_kept_when_offline(tmp_path):
+    import os
+    import time
+
+    f = FakeFetch({"ahri_circle_7.png": _png((1, 1, 1))})
+    IconStore(tmp_path, fetch=f).icon("Ahri", 7)
+    p = tmp_path / "ahri" / "ahri_circle_7.png"
+    old = time.time() - 30 * 24 * 3600
+    os.utime(p, (old, old))
+    f.files["ahri_circle_7.png"] = None  # offline
+    assert tuple(IconStore(tmp_path, fetch=f).icon("Ahri", 7)[0, 0]) == (1, 1, 1)
+    f.files["ahri_circle_7.png"] = _png((9, 9, 9))  # champion visual update
+    assert tuple(IconStore(tmp_path, fetch=f).icon("Ahri", 7)[0, 0]) == (9, 9, 9)
+
+
+def test_skin_zero_is_fetched_once(tmp_path):
+    f = FakeFetch({"sion_circle.png": _png()})
+    IconStore(tmp_path, fetch=f).icon("Sion", 0)
+    assert len(f.calls) == len(set(f.calls)) == 2

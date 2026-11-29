@@ -15,6 +15,7 @@ import numpy as np
 from .geometry import MinimapGeometry
 
 MIN_SCORE = 0.85
+MIN_SCORE_SINGLE = 0.92  # with one template there is no margin check, so demand more
 MIN_MARGIN = 0.05
 INNER = 0.80          # fraction of the icon radius used for matching (skips the ring)
 TEMPLATE_CROP = 0.10  # cut this much off each side of a CDN circle icon (its own border)
@@ -128,7 +129,7 @@ class IconMatcher:
             scores.append((float(score), key, cand.x + bx - s, cand.y + by - s))
         scores.sort(reverse=True)
         best, key, x, y = scores[0]
-        if best < MIN_SCORE:
+        if best < (MIN_SCORE if len(scores) > 1 else MIN_SCORE_SINGLE):
             return None
         if len(scores) > 1 and best - scores[1][0] < MIN_MARGIN:
             return None
@@ -145,13 +146,21 @@ def detect(
     radius = geom.icon_radius
     ally_team = "ORDER" if enemy_team == "CHAOS" else "CHAOS"
     matchers = {"red": (IconMatcher(enemy_templates, radius), enemy_team), "blue": (IconMatcher(ally_templates, radius), ally_team)}
-    best: dict[str, Sighting] = {}
+    found = []
     for cand in find_candidates(img, radius):
         matcher, team = matchers[cand.ring]
         hit = matcher.locate(img, cand)
-        if hit is None:
-            continue
-        key, score, x, y = hit
-        if key not in best or score > best[key].score:
-            best[key] = Sighting(key, team, geom.px_to_map(x, y), score)
+        if hit is not None:
+            key, score, x, y = hit
+            found.append(Sighting(key, team, geom.px_to_map(x, y), score))
+    return keep_best(found)
+
+
+def keep_best(sightings: list[Sighting]) -> list[Sighting]:
+    """One sighting per (team, champion): mirror matches keep both sides."""
+    best: dict[tuple[str, str], Sighting] = {}
+    for s in sightings:
+        k = (s.team, s.champion_key)
+        if k not in best or s.score > best[k].score:
+            best[k] = s
     return list(best.values())

@@ -85,3 +85,30 @@ def test_matcher_rejects_ambiguous_patch():
     from lolhelper.minimap.detect import Candidate
 
     assert IconMatcher(t, 19).identify(img, Candidate(50, 50, "red")) is None
+
+
+def test_mirror_match_keeps_both_teams():
+    from lolhelper.minimap.detect import Sighting, keep_best
+
+    found = keep_best([
+        Sighting("Sion", "ORDER", (1.0, 1.0), 0.99),
+        Sighting("Sion", "CHAOS", (2.0, 2.0), 0.90),
+        Sighting("Sion", "CHAOS", (3.0, 3.0), 0.95),
+    ])
+    assert sorted((s.team, s.map_xy) for s in found) == [("CHAOS", (3.0, 3.0)), ("ORDER", (1.0, 1.0))]
+
+
+def test_single_template_needs_a_higher_score():
+    from lolhelper.minimap.detect import MIN_SCORE_SINGLE, Candidate
+
+    rng = np.random.default_rng(1)
+    icon = rng.integers(0, 255, (128, 128, 3), dtype=np.uint8)
+    m = IconMatcher({"Sion": icon}, 19)
+    inner = int(19 * 0.8)
+    t = cv2.resize(icon[12:115, 12:115], (2 * inner, 2 * inner), interpolation=cv2.INTER_AREA)
+    img = np.full((100, 100, 3), 128, np.uint8)
+    img[50 - inner:50 + inner, 50 - inner:50 + inner] = t
+    assert m.identify(img, Candidate(50, 50, "red"))[0] == "Sion"
+    flat = np.full((100, 100, 3), 120, np.uint8)  # textureless patch: CCORR still scores ~0.8-0.9
+    hit = m.identify(flat, Candidate(50, 50, "red"))
+    assert hit is None or hit[1] >= MIN_SCORE_SINGLE

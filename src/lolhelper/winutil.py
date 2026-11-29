@@ -86,6 +86,16 @@ def make_click_through(hwnd: int) -> None:
     _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style)
 
 
+WDA_EXCLUDEFROMCAPTURE = 0x11
+_user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+_user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+
+
+def exclude_from_capture(hwnd: int) -> None:
+    """Keep our own windows out of screen captures, so the minimap reader never sees its own drawings."""
+    _user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+
+
 def register_hotkey(id: int, mods: int, vk: int) -> bool:
     return bool(_user32.RegisterHotKey(None, id, mods, vk))
 

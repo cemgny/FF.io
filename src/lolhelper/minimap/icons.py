@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import os
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,6 +16,8 @@ log = logging.getLogger(__name__)
 
 CDN = "https://raw.communitydragon.org/latest/game/assets/characters/{key}/hud/{name}"
 USER_AGENT = "lolhelper"
+ICON_TTL_S = 14 * 24 * 3600  # re-check icons now and then (champion visual updates)
+MISS_TTL_S = 24 * 3600       # a skin icon missing on patch day may be published a day later
 
 
 def http_fetch(url: str) -> bytes | None:
@@ -45,7 +49,8 @@ class IconStore:
 
     def icon(self, champion_key: str, skin_id: int) -> np.ndarray | None:
         key = champion_key.lower()
-        for name in (f"{key}_circle_{skin_id}.png", f"{key}_circle_0.png", f"{key}_circle.png"):
+        names = dict.fromkeys((f"{key}_circle_{skin_id}.png", f"{key}_circle_0.png", f"{key}_circle.png"))
+        for name in names:
             img = self._load(key, name)
             if img is not None:
                 return img
@@ -54,22 +59,29 @@ class IconStore:
     def _load(self, key: str, name: str) -> np.ndarray | None:
         path = self._dir / key / name
         miss = path.with_name(name + ".miss")
-        if path.exists():
-            img = _decode(path.read_bytes())
-            if img is not None:
-                return img
-        if miss.exists():
+        cached = _decode(path.read_bytes()) if path.exists() else None
+        if cached is not None and _age(path) < ICON_TTL_S:
+            return cached
+        if cached is None and miss.exists() and _age(miss) < MISS_TTL_S:
             return None
         data = self._fetch(CDN.format(key=key, name=name))
-        if data is None:  # network trouble: not cached, retried next time
-            return None
+        if data is None:  # network trouble: not cached, retried next time; a stale icon still works
+            return cached
         path.parent.mkdir(parents=True, exist_ok=True)
         if data == b"":
-            miss.touch()
-            return None
+            if cached is None:
+                miss.touch()
+            return cached
         img = _decode(data)
         if img is None:
             log.warning("icon %s is not a valid image", name)
-            return None
-        path.write_bytes(data)
+            return cached
+        tmp = path.with_name(name + ".tmp")
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+        miss.unlink(missing_ok=True)
         return img
+
+
+def _age(path: Path) -> float:
+    return time.time() - path.stat().st_mtime

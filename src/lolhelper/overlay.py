@@ -6,6 +6,7 @@ from PySide6.QtCore import QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
+from . import winutil
 from .dragon import Alert
 
 COUNTDOWN_MS = 1600  # longer than the worst gap between polls; the next number replaces it anyway
@@ -38,11 +39,15 @@ class OverlayWindow(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        if not self._click_through_applied and QGuiApplication.platformName() == "windows":
-            from . import winutil
-
-            winutil.make_click_through(int(self.winId()))
+        if not self._click_through_applied and _native_windows():
+            hwnd = int(self.winId())
+            winutil.make_click_through(hwnd)
+            winutil.exclude_from_capture(hwnd)
             self._click_through_applied = True
+
+
+def _native_windows() -> bool:
+    return QGuiApplication.platformName() == "windows"
 
 
 def draw_outlined_text(painter: QPainter, text: str, pixel_size: int, center_x: float, top_y: float,

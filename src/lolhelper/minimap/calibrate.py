@@ -6,8 +6,11 @@ from PySide6.QtCore import QPoint, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
-from ..overlay import draw_outlined_text
+from .. import winutil
+from ..overlay import _native_windows, draw_outlined_text
 from .geometry import BP, Rect, bp_from_rect, geometry_from_bp
+
+MIN_DRAG_PX = 4
 
 # Measured on 5120x1440 with the default minimap scale (map area 4663,982 -> 5098,1417).
 DEFAULT_MINIMAP_BP = [9107, 6819, 9957, 9840]
@@ -30,6 +33,7 @@ class CalibrationWindow(QWidget):
         gl, gt, gr, gb = geom.rect if geom else (l, t, l + 200, t + 200)
         self._box: Rect = (gl - l, gt - t, gr - l, gb - t)  # window coords, right/bottom exclusive
         self._drag_from: QPoint | None = None
+        self._finished = False
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.CrossCursor)
 
@@ -44,8 +48,16 @@ class CalibrationWindow(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if _native_windows():
+            winutil.exclude_from_capture(int(self.winId()))
         self.activateWindow()
         self.setFocus()
+
+    def closeEvent(self, event):
+        if not self._finished:
+            self._finished = True
+            self.cancelled.emit()  # Alt+F4 or any other close counts as cancel
+        super().closeEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -55,6 +67,8 @@ class CalibrationWindow(QWidget):
         if self._drag_from is None:
             return
         end = event.position().toPoint()
+        if (end - self._drag_from).manhattanLength() < MIN_DRAG_PX:
+            return  # a click, not a drag: keep the current box
         if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
             side = max(abs(end.x() - self._drag_from.x()), abs(end.y() - self._drag_from.y()))
             end = QPoint(self._drag_from.x() + (side if end.x() >= self._drag_from.x() else -side),
@@ -75,21 +89,22 @@ class CalibrationWindow(QWidget):
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             self._save()
         elif event.key() == Qt.Key.Key_Escape:
-            self.cancelled.emit()
-            self.close()
+            self.close()  # closeEvent reports the cancel
 
     def _save(self) -> None:
         bp = self.current_bp()
         if geometry_from_bp(self._client, bp) is None or not all(0 <= v <= BP for v in bp):
             return  # too small or outside: keep the window open
+        self._finished = True
         self.saved.emit(bp)
         self.close()
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor(0, 0, 0, 110))
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
-        p.fillRect(self._qbox(), QColor(0, 0, 0, 0))
+        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        # alpha 1, not 0: fully transparent pixels would let clicks fall through to the game
+        p.fillRect(self._qbox(), QColor(0, 0, 0, 1))
         p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         p.setPen(QPen(QColor(255, 210, 60), 2))
         p.drawRect(self._qbox())

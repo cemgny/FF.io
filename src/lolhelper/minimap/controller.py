@@ -12,6 +12,9 @@ from .geometry import Rect, geometry_from_bp
 from .tracker import JunglerTracker
 
 
+ICON_RETRY_S = 30.0  # retry icons that failed to download (CDN hiccup) this often during a game
+
+
 def start_thread(fn: Callable[[], None]) -> None:
     threading.Thread(target=fn, name="icon-loader", daemon=True).start()
 
@@ -31,6 +34,10 @@ class MinimapController(QObject):
         self._roster: tuple | None = None
         self._session = None
         self._active = False
+        self._loading = False
+        self._icons_missing = False
+        self._next_retry = 0.0
+        self._now = 0.0
         self.needs_calibration = False
         self._icons_ready.connect(self._apply_icons)
 
@@ -38,13 +45,17 @@ class MinimapController(QObject):
         self._worker.set_geometry(None)
         self._overlay.set_geometry(None)
 
-    def on_raw(self, session, client: Rect | None, now: float) -> None:
+    def on_raw(self, session, client: Rect | None, now: float, lol_in_front: bool = True) -> None:
         self._session = session
+        self._now = now
         snap = session.snapshot
         me = snap.active_player if snap else None
         self._active = session.state == "active" and snap is not None and client is not None and me is not None
         if not self._active:
-            self._roster = None if snap is None else self._roster
+            if snap is None:  # game over: the next game starts from a clean slate
+                self._roster = None
+                self._icons_missing = False
+                self._tracker.reset(None, None)
             self.needs_calibration = False
             self._hide()
             return
@@ -52,12 +63,13 @@ class MinimapController(QObject):
         geom = geometry_from_bp(client, self._s.minimap_rect_bp)
         self.needs_calibration = geom is None
         shown = geom if self._s.minimap_tracking_enabled else None
-        self._worker.set_geometry(shown)
-        self._overlay.set_geometry(shown)
+        self._worker.set_geometry(shown)  # keeps tracking while alt-tabbed
+        self._overlay.set_geometry(shown if lol_in_front else None)  # but never draws over other apps
 
         enemy_team = "CHAOS" if me.team == "ORDER" else "ORDER"
         roster = tuple(sorted((p.team, p.champion_key, p.skin_id) for p in snap.players))
-        if roster != self._roster:
+        retry_due = self._icons_missing and not self._loading and now >= self._next_retry
+        if roster != self._roster or retry_due:
             self._roster = roster
             self._load_icons(roster, snap, enemy_team)
 
@@ -81,16 +93,24 @@ class MinimapController(QObject):
                         out[p.champion_key] = icon
                 return out
 
-            self._icons_ready.emit((roster, enemy_team, load(enemies), load(allies), jungler_key))
+            enemy_t, ally_t = load(enemies), load(allies)
+            missing = len(enemy_t) + len(ally_t) < len(enemies) + len(allies)
+            self._icons_ready.emit((roster, enemy_team, enemy_t, ally_t, jungler_key, missing))
 
+        self._loading = True
         self._run_async(work)
 
     def _apply_icons(self, payload) -> None:
-        roster, enemy_team, enemy_t, ally_t, jungler_key = payload
+        roster, enemy_team, enemy_t, ally_t, jungler_key, missing = payload
+        self._loading = False
         if roster != self._roster:
             return  # a newer game started while these were loading
+        self._icons_missing = missing
+        self._next_retry = self._now + ICON_RETRY_S
+        first_load = self._tracker.view(0.0).champion_key != (jungler_key or "")
         self._worker.set_targets(enemy_team, enemy_t, ally_t)
-        self._tracker.reset(jungler_key, enemy_team)
+        if first_load:
+            self._tracker.reset(jungler_key, enemy_team)
 
     def on_sightings(self, t: float, sightings: list) -> None:
         if self._session is None or not self._active:

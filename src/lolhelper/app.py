@@ -204,7 +204,8 @@ def main(argv: list[str] | None = None) -> int:
         for alert in alerts:
             log.info("uyarı: %s", alert.text)
             overlay.show_alert(alert, settings.alert_duration_ms)
-        minimap.on_raw(session, client, now)
+        hwnd = winutil.find_lol_window()
+        minimap.on_raw(session, client, now, lol_in_front=bool(hwnd) and winutil.foreground_window() == hwnd)
         if minimap.needs_calibration and settings.minimap_tracking_enabled and not calibration_offered["done"]:
             calibration_offered["done"] = True
             tray.showMessage("LoL Helper", "Minimap ayarlı değil — Ctrl+Alt+M ile kalibre et",

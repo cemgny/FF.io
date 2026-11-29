@@ -89,3 +89,31 @@ def _pt(x, y):
     from PySide6.QtCore import QPoint
 
     return QPoint(x, y)
+
+
+def test_calibration_box_still_takes_clicks(qtbot):
+    # A fully transparent box lets Windows send clicks to the game underneath.
+    from PySide6.QtGui import QColor, QImage
+
+    win = CalibrationWindow((0, 0, 1000, 500), [8000, 6000, 9500, 9000])
+    qtbot.addWidget(win)
+    img = QImage(1000, 500, QImage.Format.Format_ARGB32)
+    img.fill(QColor(0, 0, 0, 0))
+    win.render(img)
+    assert img.pixelColor(870, 370).alpha() >= 1
+
+
+def test_calibration_single_click_keeps_the_box(qtbot):
+    win = CalibrationWindow((0, 0, 1000, 500), [8000, 6000, 9500, 9000])
+    qtbot.addWidget(win)
+    win.show()
+    qtbot.mouseClick(win, Qt.MouseButton.LeftButton, pos=_pt(870, 370))
+    assert win.current_bp() == [8000, 6000, 9500, 9000]
+
+
+def test_calibration_closed_any_way_reports_cancel(qtbot):
+    win = CalibrationWindow((0, 0, 1000, 500), [])
+    qtbot.addWidget(win)
+    win.show()
+    with qtbot.waitSignal(win.cancelled, timeout=1000):
+        win.close()

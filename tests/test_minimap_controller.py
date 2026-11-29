@@ -97,7 +97,8 @@ def test_sightings_feed_tracker_with_game_clock(midgame):
     c, session, parts, tracker = make()
     session.on_raw(midgame, now=10.0)  # gameTime 700
     c.on_raw(session, CLIENT, now=10.0)
-    c.on_sightings(10.5, [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)])
+    c.on_sightings(10.33, [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)])
+    c.on_sightings(10.5, [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)])  # confirmed by a 2nd frame
     c.tick(now=13.0)  # game clock capped at 702
     v = parts["overlay"].views[-1]
     assert v.status == "seen" and v.pos == (5000.0, 5000.0)
@@ -111,3 +112,40 @@ def test_game_over_hides_overlay(midgame):
         session.on_raw(None, now=2.0 + i)
     c.on_raw(session, CLIENT, now=8.0)
     assert parts["overlay"].geoms[-1] is None and parts["worker"].geoms[-1] is None
+
+
+def test_missing_icon_is_retried_during_the_game(midgame):
+    store = FakeStore(missing={"Graves"})
+    c, session, parts, tracker = make(store=store)
+    session.on_raw(midgame, now=1.0)
+    c.on_raw(session, CLIENT, now=1.0)
+    assert parts["worker"].targets[-1][1] == {"Zed"}
+    store.missing.clear()  # the CDN answers again
+    session.on_raw(midgame, now=20.0)
+    c.on_raw(session, CLIENT, now=20.0)
+    assert len(parts["worker"].targets) == 1  # not yet: retry waits
+    session.on_raw(midgame, now=40.0)
+    c.on_raw(session, CLIENT, now=40.0)
+    assert parts["worker"].targets[-1][1] == {"Graves", "Zed"}
+
+
+def test_overlay_hidden_while_lol_is_not_in_front(midgame):
+    c, session, parts, _ = make()
+    session.on_raw(midgame, now=1.0)
+    c.on_raw(session, CLIENT, now=1.0, lol_in_front=False)
+    assert parts["overlay"].geoms[-1] is None
+    assert parts["worker"].geoms[-1] is not None  # keep tracking while alt-tabbed
+
+
+def test_next_game_with_same_jungler_starts_clean(midgame):
+    c, session, parts, tracker = make()
+    session.on_raw(midgame, now=1.0)
+    c.on_raw(session, CLIENT, now=1.0)
+    c.on_sightings(1.2, [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)])
+    c.on_sightings(1.4, [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)])
+    for i in range(6):  # game over
+        session.on_raw(None, now=2.0 + i)
+        c.on_raw(session, CLIENT, now=2.0 + i)
+    session.on_raw(midgame, now=60.0)  # same ten champions again
+    c.on_raw(session, CLIENT, now=60.0)
+    assert tracker.view(700).status == "never"
