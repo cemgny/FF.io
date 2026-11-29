@@ -48,9 +48,12 @@ class LaneHud(OverlayWindow):
         self.last_texts: list[str] = []
         self.setFixedSize(WIDTH, ROW_H * 3 + SUB_H + GAP * 3 + 2)
 
-    def place_below(self, tiles_pos: tuple[int, int], tile_px: int) -> None:
+    def place_above(self, tiles_pos: tuple[int, int], tile_px: int, client) -> None:
+        """Right above the objective tiles (below them is the game's own ability bar), kept on screen."""
         x, y = tiles_pos
-        self.move(x, y + tile_px + 2 * MARGIN + BELOW_GAP)
+        cl, ct, cr, cb = client
+        y = y - self.height() - BELOW_GAP
+        self.move(max(cl, min(x, cr - self.width() - 1)), max(ct, min(y, cb - self.height() - 1)))
 
     def set_view(self, view: LaneView | None) -> None:
         if view is None:

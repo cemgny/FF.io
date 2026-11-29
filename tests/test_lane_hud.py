@@ -13,7 +13,7 @@ def render(w):
 def make(qtbot, view):
     w = LaneHud()
     qtbot.addWidget(w)
-    w.place_below((1000, 800), 44)
+    w.place_above((1000, 800), 44, (0, 0, 2560, 1440))
     w.set_view(view)
     return w
 
@@ -44,9 +44,9 @@ def test_hidden_without_view(qtbot):
     assert not w.isVisible()
 
 
-def test_sits_under_the_objective_tiles(qtbot):
+def test_sits_right_above_the_objective_tiles(qtbot):
     w = make(qtbot, LaneView("MID", 5.0, False, None, None))
-    assert (w.x(), w.y()) == (1000, 800 + 44 + 2 * 4 + 4)
+    assert (w.x(), w.y()) == (1000, 800 - w.height() - 4)
 
 
 def test_unknown_push_text(qtbot):

@@ -10,7 +10,7 @@ from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 
 from . import winutil
-from .minimap.geometry import Rect, bp_from_rect
+from .minimap.geometry import Rect
 from .objectives import ObjectiveState, format_remaining, objective_tiles
 from .overlay import OverlayWindow, _native_windows, draw_outlined_text
 
@@ -22,7 +22,11 @@ ICON_URLS = {
     "herald": f"{CDN}/announcements/sruriftherald_circle.png",
     "baron": f"{CDN}/announcements/baron_circle.png",
 }
-DEFAULT_BP = [5480, 8960]   # just right of centre, above the ability bar
+# Position = (offset from the client's centre, offset from its top), both in 1/10000 of the client height:
+# LoL's HUD is centred and scales with height, so this lands next to the ability bar at 16:9, 21:9 and 32:9.
+DEFAULT_POS = [1700, 8960]
+REF_HEIGHT = 1440
+REF_TILE_PX = 44
 GAP = 6
 MARGIN = 4
 GOLD = QColor(200, 170, 110)
@@ -31,10 +35,27 @@ TILE_BG = QColor(12, 16, 22, 235)
 SWEEP = QColor(0, 0, 0, 160)
 
 
-def tiles_origin(client: Rect, bp: list[int]) -> tuple[int, int]:
-    bx, by = bp if isinstance(bp, list) and len(bp) == 2 else DEFAULT_BP
+def tiles_origin(client: Rect, pos: list[int]) -> tuple[int, int]:
+    dx, dy = pos if isinstance(pos, list) and len(pos) == 2 else DEFAULT_POS
     cl, ct, cr, cb = client
-    return cl + round(bx * (cr - cl) / 10000), ct + round(by * (cb - ct) / 10000)
+    h = cb - ct
+    return round((cl + cr) / 2 + dx * h / 10000), round(ct + dy * h / 10000)
+
+
+def pos_from_point(client: Rect, point: tuple[int, int]) -> list[int]:
+    cl, ct, cr, cb = client
+    h = max(1, cb - ct)
+    return [round((point[0] - (cl + cr) / 2) * 10000 / h), round((point[1] - ct) * 10000 / h)]
+
+
+def tile_size(client: Rect, configured_px: int) -> int:
+    """The configured size, or (0 = auto) the size of an ability icon at this height."""
+    return configured_px if configured_px > 0 else max(16, round(REF_TILE_PX * (client[3] - client[1]) / REF_HEIGHT))
+
+
+def clamp_into(client: Rect, x: int, y: int, w: int, h: int) -> tuple[int, int]:
+    cl, ct, cr, cb = client
+    return max(cl, min(x, cr - w - 1)), max(ct, min(y, cb - h - 1))
 
 
 class ObjectiveTiles(OverlayWindow):
@@ -66,12 +87,12 @@ class ObjectiveTiles(OverlayWindow):
             self.show()
         self.update()
 
-    def place(self, client: Rect, bp: list[int], tile_px: int) -> None:
+    def place(self, client: Rect, pos: list[int], tile_px: int) -> None:
         self._client, self._px = client, tile_px
         self.setFixedSize(2 * tile_px + GAP + 2 * MARGIN, tile_px + 2 * MARGIN)
         if self._move_mode:
             return
-        self.move(*tiles_origin(client, bp))
+        self.move(*clamp_into(client, *tiles_origin(client, pos), self.width(), self.height()))
 
     def tile_rect(self, i: int) -> QRect:
         return QRect(MARGIN + i * (self._px + GAP), MARGIN, self._px, self._px)
@@ -91,7 +112,9 @@ class ObjectiveTiles(OverlayWindow):
             winutil.set_click_through(int(self.winId()), not on)
         self.update()
         if not on:
-            self.moved.emit(bp_from_rect(self._client, (self.x(), self.y(), self.x() + 1, self.y() + 1))[:2])
+            x, y = clamp_into(self._client, self.x(), self.y(), self.width(), self.height())
+            self.move(x, y)
+            self.moved.emit(pos_from_point(self._client, (x, y)))
 
     def showEvent(self, event):
         if self._move_mode:
@@ -208,7 +231,7 @@ class ObjectiveTilesController:
     def set_move_mode(self, on: bool, client) -> None:
         self.move_mode = on
         if client is not None:
-            self._tiles.place(client, self._s.objective_tiles_bp, self._s.objective_tile_px)
+            self._tiles.place(client, self._s.objective_tiles_pos, tile_size(client, self._s.objective_tile_px))
         self._tiles.set_move_mode(on)
 
     def tick(self, session, client, now: float, lol_in_front: bool) -> None:
@@ -224,5 +247,5 @@ class ObjectiveTilesController:
         if not active or not lol_in_front:
             self._tiles.set_states(None, {})
             return
-        self._tiles.place(client, self._s.objective_tiles_bp, self._s.objective_tile_px)
+        self._tiles.place(client, self._s.objective_tiles_pos, tile_size(client, self._s.objective_tile_px))
         self._tiles.set_states(objective_tiles(replace(snap, game_time=clock), self._s), self._icons)

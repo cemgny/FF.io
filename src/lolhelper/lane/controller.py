@@ -50,7 +50,7 @@ class LaneController(QObject):
     def _reset_game(self) -> None:
         self._session = None
         self._front = False
-        self._anchor: tuple[int, int, int] | None = None
+        self._anchor: tuple | None = None  # (tiles x, tiles y, tile px, client rect)
         self._profile_key: str | None = None
         self._main_position: str | None = None
         self._core: tuple[int, ...] = ()
@@ -65,7 +65,7 @@ class LaneController(QObject):
         self._miss = MissTracker(min_unseen_s=self._s.miss_unseen_s)
 
     # ---- inputs ------------------------------------------------------------------------
-    def on_raw(self, session, now: float, lol_in_front: bool, anchor: tuple[int, int, int] | None) -> None:
+    def on_raw(self, session, now: float, lol_in_front: bool, anchor: tuple | None) -> None:
         snap = session.snapshot
         if snap is None:
             if self._session is not None:
@@ -129,8 +129,8 @@ class LaneController(QObject):
     def tick(self, now: float) -> None:
         view = self._view(now)
         if view is not None and self._anchor is not None:
-            x, y, px = self._anchor
-            self._hud.place_below((x, y), px)
+            x, y, px, client = self._anchor
+            self._hud.place_above((x, y), px, client)
         self._hud.set_view(view)
 
     def _view(self, now: float) -> LaneView | None:

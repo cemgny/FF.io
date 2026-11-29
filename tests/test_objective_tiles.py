@@ -32,7 +32,7 @@ def mean_brightness(img, x0, x1):
 def make(qtbot, tmp_path, states=(CD, UP)):
     w = ObjectiveTiles()
     qtbot.addWidget(w)
-    w.place((0, 0, 2000, 1000), [5000, 8000], 44)
+    w.place((0, 0, 2000, 1000), [0, 8000], 44)   # centre x, 80% down
     w.set_states(states, bright_icon(tmp_path))
     return w
 
@@ -62,11 +62,11 @@ def test_hidden_without_states(qtbot, tmp_path):
     assert not w.isVisible()
 
 
-def test_place_uses_default_bp_when_empty(qtbot):
+def test_place_uses_default_pos_when_empty(qtbot):
     w = ObjectiveTiles()
     qtbot.addWidget(w)
     w.place((0, 0, 10000, 10000), [], 44)
-    assert (w.x(), w.y()) == (5480, 8960)
+    assert (w.x(), w.y()) == (5000 + 1700, 8960)
 
 
 def test_move_mode_drag_saves_bp(qtbot, tmp_path):
@@ -79,7 +79,7 @@ def test_move_mode_drag_saves_bp(qtbot, tmp_path):
     qtbot.mouseRelease(w, Qt.MouseButton.LeftButton, pos=QPoint(110, -40))
     with qtbot.waitSignal(w.moved, timeout=1000) as blocker:
         w.set_move_mode(False)
-    assert blocker.args[0] == [5500, 7500]
+    assert blocker.args[0] == [1000, 7500]   # +100 px right of centre, 750 px down, in 1/10000 of 1000 px
     assert w.windowFlags() & Qt.WindowType.WindowTransparentForInput
 
 
@@ -153,6 +153,6 @@ def test_tiles_origin_matches_place(qtbot):
 
     w = ObjectiveTiles()
     qtbot.addWidget(w)
-    w.place((100, 50, 2100, 1050), [5000, 8000], 44)
-    assert tiles_origin((100, 50, 2100, 1050), [5000, 8000]) == (w.x(), w.y())
-    assert tiles_origin((0, 0, 10000, 10000), []) == (5480, 8960)
+    w.place((100, 50, 2100, 1050), [0, 8000], 44)
+    assert tiles_origin((100, 50, 2100, 1050), [0, 8000]) == (w.x(), w.y())
+    assert tiles_origin((0, 0, 10000, 10000), []) == (6700, 8960)

@@ -34,7 +34,7 @@ from .minimap.overlay import MinimapOverlay
 from .minimap.tracker import JunglerTracker
 from .minimap.worker import VisionWorker
 from .objective_tiles import ICON_URLS as OBJECTIVE_ICON_URLS
-from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, tiles_origin
+from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, tile_size, tiles_origin
 from .lane.controller import LaneController
 from .lane.hud import LaneHud
 from .build.controller import BuildController
@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     def save_tiles_position(bp: list[int]) -> None:
-        settings.objective_tiles_bp = bp
+        settings.objective_tiles_pos = bp
         persist()
 
     tiles_window.moved.connect(save_tiles_position)
@@ -249,7 +249,8 @@ def main(argv: list[str] | None = None) -> int:
         now = time.monotonic()
         front = bool(hwnd) and winutil.foreground_window() == hwnd
         objectives.tick(session, client, now, lol_in_front=front)
-        anchor = (*tiles_origin(client, settings.objective_tiles_bp), settings.objective_tile_px) if client else None
+        anchor = ((*tiles_origin(client, settings.objective_tiles_pos), tile_size(client, settings.objective_tile_px), client)
+                  if client else None)
         lane.on_raw(session, now, lol_in_front=front, anchor=anchor)
         lane.tick(now)
         builds.tick(session, client, now, front)

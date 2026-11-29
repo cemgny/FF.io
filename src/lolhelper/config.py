@@ -44,8 +44,8 @@ class Settings:
     sound_enabled: bool = True
     sound_volume: int = 70
     objective_tiles_enabled: bool = True
-    objective_tiles_bp: list[int] = field(default_factory=list)
-    objective_tile_px: int = 44
+    objective_tiles_pos: list[int] = field(default_factory=list)  # [dx, y] in 1/10000 of client height
+    objective_tile_px: int = 0  # 0 = scale with the screen height
     grubs_spawn_s: float = 480.0
     grubs_leave_s: float = 885.0
     herald_spawn_s: float = 900.0
@@ -69,7 +69,7 @@ _MAXIMUMS: dict[str, float] = {
     "minimap_rect_bp": 10000,
     "jungler_unknown_fraction": 1.0,
     "sound_volume": 100,
-    "objective_tiles_bp": 10000,
+    "objective_tiles_pos": 20000,
     "objective_tile_px": 128,
     "build_panel_bp": 10000,
 }
@@ -79,8 +79,8 @@ _MINIMUMS: dict[str, float] = {
     "minimap_rect_bp": 0,
     "rune_page_id": 0,
     "sound_volume": 0,
-    "objective_tiles_bp": 0,
-    "objective_tile_px": 16,
+    "objective_tiles_pos": -20000,
+    "objective_tile_px": 0,
     "grubs_spawn_s": 1,
     "grubs_leave_s": 1,
     "herald_spawn_s": 1,

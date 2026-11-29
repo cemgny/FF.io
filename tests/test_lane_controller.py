@@ -16,7 +16,7 @@ class FakeHud:
     def set_view(self, v):
         self.views.append(v)
 
-    def place_below(self, pos, px):
+    def place_above(self, pos, px, client):
         self.placed.append(pos)
 
 
@@ -57,7 +57,7 @@ def make(settings=None, jungler=None):
 def feed(c, raw_game, now, front=True):
     session = GameSession(Settings())
     session.on_raw(raw_game, now=now)
-    c.on_raw(session, now, lol_in_front=front, anchor=(1000, 800, 44))
+    c.on_raw(session, now, lol_in_front=front, anchor=(1000, 800, 44, (0, 0, 2560, 1440)))
     return session
 
 
@@ -142,7 +142,7 @@ def test_no_miss_alerts_from_frames_taken_while_alt_tabbed():
     c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
     for t in range(101, 125):
         session.on_raw(game(t=300.0 + (t - 100.0)), now=float(t))
-        c.on_raw(session, float(t), lol_in_front=False, anchor=(1000, 800, 44))
+        c.on_raw(session, float(t), lol_in_front=False, anchor=(1000, 800, 44, (0, 0, 2560, 1440)))
         c.on_sightings(float(t), [])                      # the capture shows another app
     assert alerts == []
 
