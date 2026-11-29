@@ -21,6 +21,8 @@ class Player:
     respawn_timer: float
     item_ids: tuple[int, ...]
     has_smite: bool
+    champion_key: str = ""  # internal name, e.g. "MonkeyKing" for Wukong
+    skin_id: int = 0
 
     def matches(self, name: str) -> bool:
         wanted = name.casefold()
@@ -58,6 +60,12 @@ class GameSnapshot:
         player = next((p for p in self.players if p.matches(name)), None)
         return player.team if player else None
 
+    def enemies_of(self, team: str) -> tuple[Player, ...]:
+        return tuple(p for p in self.players if p.team and p.team != team)
+
+    def jungler_of(self, team: str) -> Player | None:
+        return next((p for p in self.players if p.team == team and p.has_smite), None)
+
 
 def _has_smite(spells: dict) -> bool:
     for spell in (spells or {}).values():
@@ -66,19 +74,29 @@ def _has_smite(spells: dict) -> bool:
     return False
 
 
+def _champion_key(raw: dict) -> str:
+    internal = str(raw.get("rawChampionName", "") or "")
+    if internal:
+        return internal.rsplit("_", 1)[-1]
+    return "".join(ch for ch in str(raw.get("championName", "")) if ch.isalnum())
+
+
 def _player(raw: dict) -> Player:
+    position = str(raw.get("position", "") or "")
     return Player(
         riot_id=str(raw.get("riotId", "")),
         game_name=str(raw.get("riotIdGameName", "")),
         summoner_name=str(raw.get("summonerName", "")),
         champion=str(raw.get("championName", "")),
         team=str(raw.get("team", "")),
-        position=str(raw.get("position", "") or ""),
+        position="" if position.upper() == "NONE" else position,
         level=int(raw.get("level", 0) or 0),
         is_dead=bool(raw.get("isDead", False)),
         respawn_timer=float(raw.get("respawnTimer", 0.0) or 0.0),
         item_ids=tuple(int(i["itemID"]) for i in raw.get("items", []) if isinstance(i, dict) and "itemID" in i),
         has_smite=_has_smite(raw.get("summonerSpells", {})),
+        champion_key=_champion_key(raw),
+        skin_id=int(raw.get("skinID", 0) or 0),
     )
 
 

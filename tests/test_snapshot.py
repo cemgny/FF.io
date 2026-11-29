@@ -51,3 +51,29 @@ def test_items_and_death_state(midgame):
     assert zed.is_dead and zed.respawn_timer == 12.5
     assert zed.item_ids == (3142,)
     assert s.events[-1].name == "DragonKill" and s.events[-1].data["KillerName"] == "Veli"
+
+
+def test_champion_key_from_raw_name(midgame):
+    midgame["allPlayers"][0]["rawChampionName"] = "game_character_displayname_MonkeyKing"
+    midgame["allPlayers"][0]["championName"] = "Wukong"
+    assert parse_snapshot(midgame).players[0].champion_key == "MonkeyKing"
+
+
+def test_champion_key_fallback_and_skin(midgame):
+    p = midgame["allPlayers"][1]
+    p.pop("rawChampionName", None)
+    p["championName"] = "Kai'Sa"
+    p["skinID"] = 7
+    s = parse_snapshot(midgame).players[1]
+    assert s.champion_key == "KaiSa" and s.skin_id == 7
+
+
+def test_position_none_is_empty(midgame):
+    midgame["allPlayers"][0]["position"] = "NONE"
+    assert parse_snapshot(midgame).players[0].position == ""
+
+
+def test_jungler_and_enemies(midgame):
+    s = parse_snapshot(midgame)
+    assert s.jungler_of("CHAOS").champion == "Graves"
+    assert {p.champion for p in s.enemies_of("ORDER")} == {"Graves", "Zed"}
