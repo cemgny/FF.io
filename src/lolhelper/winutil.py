@@ -61,6 +61,16 @@ def find_lol_window() -> int | None:
     return int(hwnd)
 
 
+CLIENT_WINDOW_CLASS = "RCLIENT"  # the League Client (lobby / champion select), not the game
+
+
+def find_client_window() -> int | None:
+    hwnd = _user32.FindWindowW(CLIENT_WINDOW_CLASS, None)
+    if not hwnd or _user32.IsIconic(hwnd):
+        return None
+    return int(hwnd)
+
+
 def get_client_rect(hwnd: int) -> Rect:
     rc = wintypes.RECT()
     _user32.GetClientRect(hwnd, ctypes.byref(rc))
