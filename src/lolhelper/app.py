@@ -17,7 +17,7 @@ from PySide6.QtCore import QPoint, QThread, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from . import APP_NAME, winutil
-from .config import SettingsStore, settings_path
+from .config import SettingsStore, log_path, settings_path
 from .cursorlock import CursorLock
 from .dragon import Alert
 from .hotkeys import HotkeyManager
@@ -104,9 +104,24 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return ap.parse_args(argv)
 
 
+def _log_handlers() -> list[logging.Handler]:
+    """The console when there is one; plus feeder.log for the packaged app (rewritten at every start)."""
+    handlers: list[logging.Handler] = []
+    if sys.stderr is not None:
+        handlers.append(logging.StreamHandler())
+    path = log_path()
+    if path is not None:
+        try:
+            handlers.append(logging.FileHandler(path, mode="w", encoding="utf-8"))
+        except OSError:
+            pass
+    return handlers
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+                        handlers=_log_handlers() or [logging.NullHandler()])
 
     # Qt 6 already makes the process per-monitor-v2 DPI aware; turning its scaling off
     # keeps Qt coordinates equal to the physical pixels Win32 reports for the LoL window.

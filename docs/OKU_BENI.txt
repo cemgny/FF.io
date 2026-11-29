@@ -1,0 +1,60 @@
+FEEDER.IO — League of Legends yardımcı overlay
+==============================================
+
+Oyuna dokunmaz: oyunun hafızasını okumaz, oyuna tuş/tık göndermez. Sadece Riot'un resmi yerel
+oyun verisini (127.0.0.1:2999), League istemcisinin kendi API'sini ve ekrandaki minimapi okur.
+İstemciye yalnızca senin tıklamanla yazar (IMPORT ALL), o da sadece senin seçtiğin TEK rün sayfasına.
+
+
+KURULUM
+-------
+1. Zip'i bir klasöre çıkar (masaüstü olur). Klasörü dağıtma: Feeder.io.exe yanındaki dosyalarla çalışır.
+2. Feeder.io.exe'yi çalıştır.
+   - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: "Ek bilgi" → "Yine de çalıştır".
+     (İmzasız, kişisel bir program olduğu için çıkıyor.)
+3. Sağ alttaki tepside altın renkli yuvarlak ikon belirir: ayarlar ve çıkış (Quit) oradan.
+4. LoL ayarlarında ekran modu: KENARLIKSIZ (Borderless). Tam ekranda overlay görünmez.
+
+
+İLK OYUNDA
+----------
+- Minimap kalibrasyonu (bir kere): oyunda Ctrl+Alt+M → minimapin köşelerini işaretle.
+  Bu olmadan jungler takibi ve MISS / GANK göstergeleri çalışmaz.
+
+
+NELER VAR
+---------
+Şampiyon seçimi (istemcinin yanında panel)
+  - Karşı lanere göre counter'lar.
+  - RUNES / ITEMS: en yüksek winrate'li 3'er seçenek, tıklayıp seç.
+  - IMPORT ALL: rünleri (ilk seferde hangi sayfayı kullanacağını sorar), büyüleri ve item setini yükler.
+
+Oyun içi
+  - Ejderha uyarısı: 60 / 30 / 15 sn kala yazı + kükreme, son saniyelerde geri sayım.
+  - Objektif kareleri: Ejderha ve Böcek → Herald → Baron geri sayımı.
+  - TOP · JNG · MID · BOT · SUP noktaları: yeşil = lane'inde, turuncu = MISS, kırmızı = ölü, gri = bilgi yok.
+    Altındaki çubuk dalganın nerede olduğunu gösterir (sol = bizim kule). Jungle oynarken
+    altın çerçeveli GANK = o lane gank'e uygun.
+  - Jungler takibi: düşman jungler sise girince minimapte kırmızı alan + kaç sn önce görüldüğü.
+    Belirince kılıç sesi.
+  - Lane oynarken: sonraki dalga, push / back önerisi, sıradaki item.
+  - NEXT ITEMS paneli: karşı takımın itemlarına göre öneri (Ctrl+Alt+B aç/kapa).
+
+Ayarlar (alt-tab gerekmez)
+  - Objektif karelerinin solundaki ⚙ çarka tıkla: tüm özellikleri aç/kapat, Overlay size (boyut) − / +.
+  - Taşımak için: SHIFT basılıyken overlay'i sol tıkla tutup sürükle. Bırakınca yeri kaydedilir.
+
+
+KISAYOLLAR
+----------
+  Ctrl+Alt+L   imleç kilidi (fare diğer monitöre kaçmasın)
+  Ctrl+Alt+D   ejderha uyarıları aç/kapa
+  Ctrl+Alt+M   minimap kalibrasyonu
+  Ctrl+Alt+B   build paneli aç/kapa
+
+
+SORUN OLURSA
+------------
+- Feeder.io.exe'nin yanındaki feeder.log dosyasını gönder (her açılışta yenilenir).
+- Ayarları sıfırlamak için: programı kapat, yanındaki settings.json'u sil.
+- Ekran paylaşımında overlay'leri gizlemek için: ⚙ → Hide from screen capture.

@@ -110,3 +110,32 @@ def test_sound_volume_range(tmp_path):
     p = tmp_path / "settings.json"
     p.write_text('{"sound_volume": 150}', encoding="utf-8")
     assert load_settings(p).sound_volume == 70
+
+
+def test_packaged_app_logs_next_to_the_exe(monkeypatch, tmp_path):
+    import sys
+
+    from lolhelper.config import log_path
+
+    assert log_path() is None                       # from source: the console is enough
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "Feeder.io.exe"))
+    assert log_path() == tmp_path / "feeder.log"
+
+
+def test_windowed_exe_without_a_console_logs_to_the_file_only(monkeypatch, tmp_path):
+    import logging
+    import sys
+
+    from lolhelper import app
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "Feeder.io.exe"))
+    monkeypatch.setattr(sys, "stderr", None)        # a windowed exe has no console streams
+    handlers = app._log_handlers()
+    try:
+        assert len(handlers) == 1 and isinstance(handlers[0], logging.FileHandler)
+        assert handlers[0].baseFilename == str(tmp_path / "feeder.log")
+    finally:
+        for h in handlers:
+            h.close()
