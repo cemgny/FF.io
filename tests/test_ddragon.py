@@ -104,3 +104,13 @@ def test_champion_id_for_key(tmp_path):
     s.load()
     assert s.champion_id_for_key("LeeSin") == 64 and s.champion_id_for_key("leesin") == 64
     assert s.champion_id_for_key("Nobody") is None
+
+
+def test_champion_profile_and_item_tags(tmp_path):
+    s = StaticData(tmp_path, fetch=FakeFetch())
+    s.load()
+    attack, magic, tags = s.champion_profile(238)  # Zed
+    assert attack > magic and "Assassin" in tags
+    assert s.champion_profile(99999) == (5, 5, ())
+    assert "LifeSteal" in s.item_tags(3153) or "Damage" in s.item_tags(3071)
+    assert s.item_purchasable(3033) and not s.item_purchasable(99999)

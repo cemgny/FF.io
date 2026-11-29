@@ -23,6 +23,8 @@ class Player:
     has_smite: bool
     champion_key: str = ""  # internal name, e.g. "MonkeyKing" for Wukong
     skin_id: int = 0
+    kills: int = 0
+    deaths: int = 0
 
     def matches(self, name: str) -> bool:
         wanted = name.casefold()
@@ -99,6 +101,8 @@ def _player(raw: dict) -> Player:
         has_smite=_has_smite(raw.get("summonerSpells", {})),
         champion_key=_champion_key(raw),
         skin_id=int(raw.get("skinID", 0) or 0),
+        kills=int((raw.get("scores") or {}).get("kills", 0) or 0),
+        deaths=int((raw.get("scores") or {}).get("deaths", 0) or 0),
     )
 
 

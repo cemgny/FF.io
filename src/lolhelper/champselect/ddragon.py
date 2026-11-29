@@ -139,10 +139,12 @@ class StaticData:
 
     def _parse(self, champions: bytes, items: bytes, runes: bytes, summoner: bytes, version: str = "") -> None:
         # Build everything in locals, then swap: readers on other threads see old or new, never half.
-        champs = {}
+        champs, profiles = {}, {}
         for c in json.loads(champions).get("data", {}).values():
             cid = int(c["key"])
             champs[cid] = Champion(cid, c["id"], c["name"])
+            info = c.get("info") or {}
+            profiles[cid] = (int(info.get("attack", 5)), int(info.get("magic", 5)), tuple(c.get("tags") or ()))
         item_data = {int(k): v for k, v in json.loads(items).get("data", {}).items() if k.isdigit()}
         rune_names, rune_icons, style_slots = {}, {}, {}
         for style in json.loads(runes):
@@ -158,6 +160,10 @@ class StaticData:
             if str(spell.get("key", "")).isdigit():
                 spells.setdefault(int(spell["key"]), (spell["name"], spell["image"]["full"]))
         self._champions = champs
+        self._profiles = profiles
+        self._item_tags = {k: tuple(v.get("tags") or ()) for k, v in item_data.items()}
+        self._item_buyable = {k: bool((v.get("gold") or {}).get("purchasable", True))
+                              and bool((v.get("maps") or {}).get("11", True)) for k, v in item_data.items()}
         self._items = {k: v.get("name", "") for k, v in item_data.items()}
         self._item_cost = {k: int((v.get("gold") or {}).get("total") or 0) for k, v in item_data.items()}
         self._item_from = {k: tuple(int(c) for c in v.get("from") or [] if str(c).isdigit()) for k, v in item_data.items()}
@@ -168,6 +174,16 @@ class StaticData:
 
     def champion(self, id: int) -> Champion | None:
         return self._champions.get(id)
+
+    def champion_profile(self, id: int) -> tuple[int, int, tuple[str, ...]]:
+        """(attack 0-10, magic 0-10, class tags) from Data Dragon; neutral when unknown."""
+        return getattr(self, "_profiles", {}).get(id, (5, 5, ()))
+
+    def item_tags(self, id: int) -> tuple[str, ...]:
+        return getattr(self, "_item_tags", {}).get(id, ())
+
+    def item_purchasable(self, id: int) -> bool:
+        return getattr(self, "_item_buyable", {}).get(id, False)
 
     def champion_id_for_key(self, key: str) -> int | None:
         wanted = key.casefold()

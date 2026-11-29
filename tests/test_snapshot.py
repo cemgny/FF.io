@@ -89,3 +89,9 @@ def test_active_player_health_and_mana(midgame):
 def test_energy_users_have_no_mana_fraction(midgame):
     midgame["activePlayer"]["championStats"].update(resourceType="ENERGY", resourceValue=10.0, resourceMax=200.0)
     assert parse_snapshot(midgame).mana_frac is None
+
+
+def test_scores_are_parsed(midgame):
+    midgame["allPlayers"][2]["scores"] = {"kills": 7, "deaths": 1, "assists": 3}
+    s = parse_snapshot(midgame)
+    assert (s.players[2].kills, s.players[2].deaths) == (7, 1) and s.players[0].kills == 0
