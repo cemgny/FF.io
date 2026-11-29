@@ -1,6 +1,6 @@
 .venv/
 settings.json
-recordings/
+recordings/*
 !recordings/sample_*.jsonl
 __pycache__/
 *.pyc
