@@ -38,6 +38,9 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Oyun içi ayarlar (⚙, yeni):** objektif karelerinin solundaki çark ikonuna tıkla → AYARLAR paneli yukarı açılır;
       bir satıra tıklayınca o özellik açılır/kapanır (tepsi menüsüyle aynı anda güncellenir); çarka tekrar ya da
       panel dışına tıklayınca kapanır. Alt-tab gerekmez.
+- [ ] **Ekran paylaşımı (yeni):** Discord/OBS paylaşımında ve ekran görüntüsünde overlayler görünüyor; sadece
+      minimapteki jungler işaretleri görünmez (takip kendi çizimini okumasın diye). Ayarlar → **Hide from screen
+      capture** açılınca hepsi paylaşımdan gizlenir.
 - [ ] **Objektif kareleri:** varsayılan yer item panelinin hemen üstü. Ejderha karesi saat yönünde açılan karartmayla
       geri sayıyor; 8:00'de böcek karesi "UP"; böceklerden sonra Herald, sonra Baron.
 - [ ] **Düşman durum noktaları (yeni):** karelerin hemen sağında **TOP · JNG · MID · BOT · SUP**, her birinin altında

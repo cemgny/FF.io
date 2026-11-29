@@ -423,12 +423,12 @@ class ChampSelectPanel(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         if not self._capture_excluded:
-            from ..overlay import _native_windows
+            from ..overlay import _native_windows, apply_capture
 
             if _native_windows():
                 from .. import winutil
 
-                winutil.exclude_from_capture(int(self.winId()))
+                apply_capture(self)
                 winutil.set_no_activate(int(self.winId()))
             self._capture_excluded = True
 

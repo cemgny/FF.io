@@ -131,3 +131,21 @@ def test_tray_lists_its_switches_for_the_in_game_panel(qtbot):
     assert "Dragon alerts" in texts and "Build panel" in texts and "Lane status dots" in texts
     assert not any(t.startswith("Move") for t in texts) and "Quit" not in texts
     assert all(a.isCheckable() for a in tray.toggle_actions())
+
+
+def test_hide_from_capture_is_a_switch_in_the_tray_and_the_gear_panel(qtbot, monkeypatch):
+    from lolhelper import overlay
+    from lolhelper.config import Settings
+    from lolhelper.tray import LolTray
+
+    class Lock:
+        enabled = False
+
+    applied, saved = [], []
+    monkeypatch.setattr(overlay, "set_capture_hidden", applied.append)
+    s = Settings()
+    tray = LolTray(s, Lock(), on_quit=lambda: None, on_change=lambda: saved.append(1))
+    action = next(a for a in tray.toggle_actions() if a.text() == "Hide from screen capture")
+    assert not action.isChecked()
+    action.trigger()
+    assert s.hide_from_capture is True and applied == [True] and saved == [1]

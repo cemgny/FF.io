@@ -44,7 +44,7 @@ from .lane.dots import LaneDots
 from .lane.hud import LaneHud
 from .build.controller import BuildController
 from .build.panel import BuildPanel
-from .overlay import AlertOverlay
+from .overlay import AlertOverlay, set_capture_hidden
 from .session import GameSession
 from .sound import AlertSound
 from .tray import build_tray
@@ -116,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
 
     store = SettingsStore(settings_path())
     settings = store.load()
+    set_capture_hidden(settings.hide_from_capture)   # before any overlay window opens
 
     def persist() -> None:
         store.save(settings)

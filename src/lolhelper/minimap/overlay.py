@@ -17,6 +17,8 @@ TEXT_DEAD = "JUNGLER DEAD"
 
 
 class MinimapOverlay(OverlayWindow):
+    CAPTURE_ALWAYS_HIDDEN = True   # drawn on the minimap the tracker captures: it would track its own marks
+
     def __init__(self):
         super().__init__()
         self._geom: MinimapGeometry | None = None

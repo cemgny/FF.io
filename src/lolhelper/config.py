@@ -55,6 +55,7 @@ class Settings:
     lane_hud_enabled: bool = True
     miss_alerts_enabled: bool = True
     lane_dots_enabled: bool = True
+    hide_from_capture: bool = False   # True: screen shares / screenshots skip the overlays (the minimap marks always)
     miss_unseen_s: float = 10.0
     wave_interval_s: float = 30.0
     recall_s: float = 8.0

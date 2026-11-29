@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from ..champselect.panel import IconTile
 from ..minimap.geometry import Rect, bp_from_rect
 from .. import winutil
-from ..overlay import ALERT_FONT_FAMILY, FOCUS_DELAY_MS, _native_windows, load_fonts, move_key
+from ..overlay import ALERT_FONT_FAMILY, FOCUS_DELAY_MS, _native_windows, apply_capture, load_fonts, move_key
 
 DEFAULT_BP = [8900, 2200]   # right side, upper half: away from the ability bar and the minimap
 WIDTH = 250
@@ -163,7 +163,7 @@ class BuildPanel(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         if not self._styled and _native_windows():
-            winutil.exclude_from_capture(int(self.winId()))
+            apply_capture(self)
             winutil.set_no_activate(int(self.winId()), not self._move_mode)
             self._styled = True
 

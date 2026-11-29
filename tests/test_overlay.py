@@ -37,18 +37,55 @@ def test_place_on_sets_geometry(qtbot):
     assert (g.x(), g.y(), g.width(), g.height()) == (100, 50, 800, 450)
 
 
-def test_overlays_are_excluded_from_screen_capture(qtbot, monkeypatch):
-    # Our own drawings must never be read back by the minimap capture (it would track itself).
+def _native(monkeypatch):
     from lolhelper import overlay as ov
 
     calls = []
     monkeypatch.setattr(ov, "_native_windows", lambda: True)
     monkeypatch.setattr(ov.winutil, "make_click_through", lambda h: calls.append(("click", h)))
-    monkeypatch.setattr(ov.winutil, "exclude_from_capture", lambda h: calls.append(("exclude", h)))
+    monkeypatch.setattr(ov.winutil, "set_capture_hidden", lambda h, hidden: calls.append(("hidden", h, hidden)))
+    ov.set_capture_hidden(False)
+    return ov, calls
+
+
+def test_overlays_show_up_in_screen_shares_by_default(qtbot, monkeypatch):
+    # Friends watching a stream or a screenshot should see them; only the minimap marks stay out (below).
+    _, calls = _native(monkeypatch)
     o = AlertOverlay()
     qtbot.addWidget(o)
     o.show_alert(Alert("X", "big"), 200)
-    assert ("exclude", int(o.winId())) in calls and ("click", int(o.winId())) in calls
+    hwnd = int(o.winId())
+    assert ("hidden", hwnd, False) in calls and ("click", hwnd) in calls
+
+
+def test_minimap_marks_never_show_in_captures(qtbot, monkeypatch):
+    # The jungler tracker reads the minimap from a screen capture: it must never see its own circle and text.
+    from lolhelper.minimap.overlay import MinimapOverlay
+
+    _, calls = _native(monkeypatch)
+    m = MinimapOverlay()
+    qtbot.addWidget(m)
+    m.show()
+    assert ("hidden", int(m.winId()), True) in calls
+
+
+def test_hide_from_capture_switch_applies_to_open_windows(qtbot, monkeypatch):
+    from lolhelper.minimap.overlay import MinimapOverlay
+
+    ov, calls = _native(monkeypatch)
+    o, m = AlertOverlay(), MinimapOverlay()
+    for w in (o, m):
+        qtbot.addWidget(w)
+        w.show()
+    try:
+        calls.clear()
+        ov.set_capture_hidden(True)
+        assert ("hidden", int(o.winId()), True) in calls and ("hidden", int(m.winId()), True) in calls
+        calls.clear()
+        ov.set_capture_hidden(False)
+        assert ("hidden", int(o.winId()), False) in calls and ("hidden", int(m.winId()), True) in calls
+    finally:
+        ov.set_capture_hidden(False)
 
 
 def _ink_rows(o):

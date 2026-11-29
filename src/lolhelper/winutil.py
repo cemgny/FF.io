@@ -136,9 +136,17 @@ _user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
 _user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
 
 
+WDA_NONE = 0x0
+
+
 def exclude_from_capture(hwnd: int) -> None:
-    """Keep our own windows out of screen captures, so the minimap reader never sees its own drawings."""
+    """Keep a window out of screen captures, so the minimap reader never sees its own drawings."""
     _user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
+
+
+def set_capture_hidden(hwnd: int, hidden: bool) -> None:
+    """Hidden: screen shares, recordings and screenshots skip this window. Otherwise it shows like any window."""
+    _user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE if hidden else WDA_NONE)
 
 
 def register_hotkey(id: int, mods: int, vk: int) -> bool:

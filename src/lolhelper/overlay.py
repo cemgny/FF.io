@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import weakref
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt, QTimer
@@ -33,8 +34,31 @@ def load_fonts() -> bool:
     return _fonts_loaded
 
 
+_capture_hidden = False   # the user's "Hide from screen capture" switch (for streaming)
+_capture_windows: weakref.WeakSet = weakref.WeakSet()
+
+
+def apply_capture(w: QWidget) -> None:
+    """Whether screen shares / screenshots show this window: hidden when the user asked so, and always for
+    windows drawn on the minimap (the jungler tracker reads the minimap from a capture and must not see them)."""
+    _capture_windows.add(w)
+    if _native_windows():
+        winutil.set_capture_hidden(int(w.winId()), bool(getattr(w, "CAPTURE_ALWAYS_HIDDEN", False)) or _capture_hidden)
+
+
+def set_capture_hidden(on: bool) -> None:
+    """Apply the switch to every window we have opened, at once."""
+    global _capture_hidden
+    _capture_hidden = bool(on)
+    for w in list(_capture_windows):
+        if w.internalWinId():
+            apply_capture(w)
+
+
 class OverlayWindow(QWidget):
     """Frameless, top-most, transparent window that never takes focus or input."""
+
+    CAPTURE_ALWAYS_HIDDEN = False
 
     def __init__(self):
         super().__init__(
@@ -59,7 +83,7 @@ class OverlayWindow(QWidget):
         if not self._click_through_applied and _native_windows():
             hwnd = int(self.winId())
             winutil.make_click_through(hwnd)
-            winutil.exclude_from_capture(hwnd)
+            apply_capture(self)
             self._click_through_applied = True
 
 

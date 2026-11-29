@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 from . import winutil
 from .minimap.geometry import Rect
 from .objectives import ObjectiveState, format_remaining, objective_tiles
-from .overlay import FOCUS_DELAY_MS, OverlayWindow, _native_windows, draw_outlined_text, move_key
+from .overlay import FOCUS_DELAY_MS, OverlayWindow, _native_windows, apply_capture, draw_outlined_text, move_key
 
 CDN = "https://raw.communitydragon.org/latest/game/assets/ux"
 ICON_URLS = {
@@ -129,10 +129,9 @@ class ObjectiveTiles(OverlayWindow):
 
     def showEvent(self, event):
         if self._move_mode:
-            # keep input while the user drags; still never in screen captures
+            # keep input while the user drags
             super(OverlayWindow, self).showEvent(event)
-            if _native_windows():
-                winutil.exclude_from_capture(int(self.winId()))
+            apply_capture(self)
             return
         super().showEvent(event)
 

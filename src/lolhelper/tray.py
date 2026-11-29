@@ -8,6 +8,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
+from . import overlay
+
 STATUS_TEXT = {
     "waiting": "Feeder.io – Waiting for a game",
     "active": "Feeder.io – Active",
@@ -55,6 +57,8 @@ class LolTray(QSystemTrayIcon):
         self.move_objectives_action = QAction("Move objective timers", menu, checkable=True)
         self.build_action = QAction("Build panel", menu, checkable=True)
         self.build_action.toggled.connect(self._build_toggled)
+        self.capture_action = QAction("Hide from screen capture", menu, checkable=True)
+        self.capture_action.toggled.connect(self._capture_toggled)
         self.move_build_action = QAction("Move build panel", menu, checkable=True)
         if on_move_build_panel is not None:
             self.move_build_action.toggled.connect(on_move_build_panel)
@@ -81,6 +85,7 @@ class LolTray(QSystemTrayIcon):
         menu.addAction(self.dots_action)
         menu.addAction(self.jungler_sound_action)
         menu.addAction(self.build_action)
+        menu.addAction(self.capture_action)
         menu.addSeparator()
         menu.addAction(calibrate_action)
         menu.addAction(self.move_objectives_action)
@@ -96,7 +101,7 @@ class LolTray(QSystemTrayIcon):
         """The on/off switches, in menu order, for the in-game settings panel (no move modes, no Quit)."""
         return [self.cursor_action, self.dragon_action, self.jungler_action, self.champ_action, self.sound_action,
                 self.objectives_action, self.lane_action, self.miss_action, self.dots_action,
-                self.jungler_sound_action, self.build_action]
+                self.jungler_sound_action, self.build_action, self.capture_action]
 
     def sync(self) -> None:
         """Reflect the current state (e.g. after a hotkey toggled something)."""
@@ -112,6 +117,7 @@ class LolTray(QSystemTrayIcon):
             (self.dots_action, self._settings.lane_dots_enabled),
             (self.jungler_sound_action, self._settings.jungler_sound_enabled),
             (self.build_action, self._settings.build_panel_enabled),
+            (self.capture_action, self._settings.hide_from_capture),
         ):
             action.blockSignals(True)
             action.setChecked(value)
@@ -128,6 +134,11 @@ class LolTray(QSystemTrayIcon):
 
     def _dragon_toggled(self, checked: bool) -> None:
         self._settings.dragon_alerts_enabled = checked
+        self._on_change()
+
+    def _capture_toggled(self, checked: bool) -> None:
+        self._settings.hide_from_capture = checked
+        overlay.set_capture_hidden(checked)
         self._on_change()
 
     def _build_toggled(self, checked: bool) -> None:
