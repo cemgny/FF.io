@@ -339,9 +339,16 @@ class ChampSelectPanel(QWidget):
         self._fit_height()
 
     def _fit_height(self) -> None:
+        # Widgets added to an already visible window are shown by a queued event; show them now so
+        # the layout measures them. Without a height-for-width item (empty status) the layout returns
+        # -1, so fall back to the size hint.
+        for child in self._content.findChildren(QWidget):  # nothing inside the content is meant to be hidden
+            child.setVisible(True)
         layout = self.layout()
+        layout.invalidate()
         layout.activate()
-        self.setFixedHeight(layout.totalHeightForWidth(WIDTH))
+        h = layout.totalHeightForWidth(self.width())
+        self.setFixedHeight(h if h > 0 else layout.totalSizeHint().height())
 
     def _choose(self) -> None:
         page_id = self.page_combo.currentData()

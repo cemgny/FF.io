@@ -154,3 +154,16 @@ def test_place_beside_right_or_inside(qtbot):
 def test_panel_is_tall_enough_for_every_line(qtbot):
     p = make(qtbot, status="ok")
     assert p.height() >= p.layout().totalHeightForWidth(p.width())
+
+
+def test_panel_has_height_when_shown_with_empty_status_and_grows_while_visible(qtbot):
+    p = ChampSelectPanel()
+    qtbot.addWidget(p)
+    p.show()
+    p.show_view(replace(VIEW, build=None), Names(), Images(), None, "")
+    small = p.height()
+    assert small > 100
+    p.show_view(VIEW, Names(), Images(), None, "")
+    assert p.height() > small + 150 and p.height() >= p.sizeHint().height()
+    p.show_view(replace(VIEW, build=None), Names(), Images(), None, "")
+    assert p.height() == small
