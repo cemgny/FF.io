@@ -1,0 +1,59 @@
+# Feeder.io — Oyun İçi Deneme Adımları
+
+Kod ve otomatik testler hazır (389 test geçiyor, replay duman testi temiz). Aşağıdakiler **gerçek oyunda / istemcide**
+senin gözünle doğrulanması gerekenler. Çalışmayan bir madde olursa ekran görüntüsü + kısa not yeter.
+
+## Başlatma
+
+Önce tepsideki eski Feeder.io'yu kapat (sağ tık → **Quit**), sonra ana klasörden başlat:
+
+```powershell
+cd "E:\AI PROJECTS\LoL Addon"; .venv\Scripts\python -m lolhelper
+```
+
+Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları · **Ctrl+Alt+M** minimap kalibrasyonu ·
+**Ctrl+Alt+B** build paneli.
+
+## 1. Şampiyon seçimi (özel oyun → botlara karşı)
+
+- [ ] Panel istemcinin yanında açılıyor mu (1080p'de de istemciyi kapatmamalı)?
+- [ ] Karşı takım seçince **COUNTERS** satırında 5 şampiyon ikonu + kazanma oranı; yasaklı/alınmış şampiyonlar listede yok.
+- [ ] Şampiyon üzerine gelince build: rün ağacı ikonları, spell'ler, yetenek sırası (Q › W › E), itemler.
+- [ ] **IMPORT ALL** → ilk seferde "hangi rün sayfası" sorusu → bir sayfa seç → rünler yalnızca o sayfaya yazılıyor,
+      diğer sayfalar değişmiyor; Flash aynı tuşta; mağazada "Feeder.io – <şampiyon>" item seti.
+- [ ] ARAM / Arena lobisinde panel **görünmemeli**.
+- [ ] Alt-Tab yapınca panel gizleniyor, istemciye dönünce geri geliyor.
+
+## 2. Oyun içi (Practice Tool veya botlara karşı, Kenarlıksız mod)
+
+- [ ] **Ejderha:** 4:00'te üst-ortada "DRAGON IN 60s" (LoL duyuru stilinde) + yumuşak çan; son saniyelerde geri sayım
+      ve tık sesi; doğunca uyarı yok (oyun zaten duyuruyor).
+- [ ] **Objektif kareleri:** Tepsi → **Move objective timers** → kareleri yetenek çubuğunun yanına sürükle → tekrar
+      tıklayıp kilitle. Ejderha karesi saat yönünde açılan karartmayla geri sayıyor; 8:00'de böcek karesi "UP";
+      böceklerden sonra Herald, sonra Baron.
+- [ ] **Düşman durum noktaları (yeni):** karelerin hemen sağında **TOP · JNG · MID · BOT · SUP**, her birinin altında
+      bir nokta — 🟢 kendi lane'inde (jungler: son 10 sn içinde görüldü), 🟠 MISS (10 sn görünmedi / lane'den çıktı),
+      🔴 ölü, ⚪ gri = henüz bilgi yok. Jungler oynarken de görünmeli. Tepsi → **Lane status dots** ile aç/kapat.
+      (Botlara karşı özel oyunda pozisyon bilgisi gelirse lane noktaları dolar; gelmezse yalnızca JNG çalışır.)
+- [ ] **Jungler takibi:** Ctrl+Alt+M ile minimap kalibrasyonu (bir kere). Düşman jungler sise girince kırmızı halka
+      + "Ns" + büyüyen alan; bir süre sonra "JUNGLER ?". Jungler minimapte **ilk göründüğünde uyarı sesi**
+      (Tepsi → **Jungler spotted sound**).
+- [ ] **Lane göstergeleri** (bir lane şampiyonuyla): karelerin **üstünde** "NEXT WAVE m:ss" (cannon dalgasında
+      "· CANNON"), "PUSH SAFE / PUSH RISKY / WAVE INCOMING / EVEN WAVE", altın yetince "ITEM …g · <item>", canın
+      azalınca / dalga itilmişken "BACK" + sebep. Ölüyken ve üste dönmüşken öneri yok.
+- [ ] **MISS uyarısı:** herhangi bir lane'deki rakip koridordan çıkıp 10 sn görünmeyince "MID MISSING" (TOP/BOT/SUP)
+      + ses — sadece kendi lane'in için değil, hepsi için.
+- [ ] **Build paneli:** Ctrl+Alt+B ile aç/kapat; karşı takımın itemlarına göre önerilen itemler. Item üzerine gelince
+      isim, fiyat ve açıklama. Tepsi → **Move build panel** ile yerini değiştir.
+- [ ] **Yerleşim:** kareler, noktalar ve lane göstergesi 16:9, 21:9 ve 32:9'da ekranın içinde ve yetenek çubuğunun
+      yanında kalıyor mu? (Farklı çözünürlüğe geçince yeniden yerleşmeli.)
+- [ ] FPS: özellikler açık/kapalıyken karşılaştır (Ctrl+F oyun içi FPS göstergesi).
+
+## Kayıt (isteğe bağlı, sonraki iyileştirmeler için çok faydalı)
+
+```powershell
+cd "E:\AI PROJECTS\LoL Addon"; .venv\Scripts\python tools\record_game.py
+```
+
+Bir maç boyunca açık bırak; `recordings\` altına kayıt düşer. Böcek/Herald olay adlarını ve dalga zamanlarını gerçek
+veriyle doğrulamak için kullanacağım.
