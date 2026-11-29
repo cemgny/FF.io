@@ -61,6 +61,15 @@ class Champion:
     name: str
 
 
+def _plain(html: str) -> str:
+    """Data Dragon descriptions are HTML-ish: keep line breaks, drop tags."""
+    import re
+
+    text = re.sub(r"<br\s*/?>", "\n", html)
+    text = re.sub(r"<[^>]+>", "", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
 def _version_tuple(v: str) -> tuple[int, ...]:
     try:
         return tuple(int(p) for p in v.split("."))
@@ -82,6 +91,9 @@ class StaticData:
         self.version = ""
         self._champions: dict[int, Champion] = {}
         self._items: dict[int, str] = {}
+        self._item_cost: dict[int, int] = {}
+        self._item_from: dict[int, tuple[int, ...]] = {}
+        self._item_desc: dict[int, str] = {}
         self._runes: dict[int, str] = {}
         self._rune_icons: dict[int, str] = {}
         self._spells: dict[int, tuple[str, str]] = {}
@@ -129,7 +141,11 @@ class StaticData:
         for c in json.loads(champions).get("data", {}).values():
             cid = int(c["key"])
             self._champions[cid] = Champion(cid, c["id"], c["name"])
-        self._items = {int(k): v.get("name", "") for k, v in json.loads(items).get("data", {}).items() if k.isdigit()}
+        item_data = {int(k): v for k, v in json.loads(items).get("data", {}).items() if k.isdigit()}
+        self._items = {k: v.get("name", "") for k, v in item_data.items()}
+        self._item_cost = {k: int((v.get("gold") or {}).get("total") or 0) for k, v in item_data.items()}
+        self._item_from = {k: tuple(int(c) for c in v.get("from") or [] if str(c).isdigit()) for k, v in item_data.items()}
+        self._item_desc = {k: _plain(v.get("description", "")) for k, v in item_data.items()}
         self._runes, self._rune_icons = {}, {}
         for style in json.loads(runes):
             self._runes[style["id"]] = style["name"]
@@ -153,6 +169,15 @@ class StaticData:
 
     def item_name(self, id: int) -> str:
         return self._items.get(id) or f"#{id}"
+
+    def item_cost(self, id: int) -> int:
+        return self._item_cost.get(id, 0)
+
+    def item_components(self, id: int) -> tuple[int, ...]:
+        return self._item_from.get(id, ())
+
+    def item_description(self, id: int) -> str:
+        return self._item_desc.get(id, "")
 
     def rune_name(self, id: int) -> str:
         return self._runes.get(id) or f"#{id}"
