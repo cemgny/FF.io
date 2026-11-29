@@ -21,7 +21,7 @@ def frame(name="mm_185502_7.png"):
 def test_synthetic_dots_and_icon():
     img = np.full((435, 435, 3), (70, 100, 90), np.uint8)
     for i in range(6):
-        cv2.circle(img, (150 + 9 * i, 300), 3, (214, 151, 76), -1)      # ally (blue, BGR), away from structures
+        cv2.circle(img, (120 + 9 * i, 200), 3, (214, 151, 76), -1)      # ally (blue, BGR), away from structures
     cv2.circle(img, (300, 60), 3, (60, 50, 220), -1)                    # enemy (red)
     cv2.circle(img, (200, 200), 19, (214, 151, 76), 3)                  # a champion icon ring
     cv2.circle(img, (200, 200), 16, (35, 30, 30), -1)
