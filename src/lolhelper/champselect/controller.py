@@ -48,6 +48,9 @@ class ChampSelectController(QObject):
         self._choices: list[tuple[int, str]] | None = None
         self._status = ""
         self._busy = False
+        self._picked = (0, 0)               # (rune page, core path) among the build's top choices
+        self._picked_for: tuple | None = None
+        self._chosen_core: dict[int, tuple[int, ...]] = {}   # champion id -> core path imported this session
         self._job_lock = threading.Lock()   # one view build at a time; the newest session state wins
         self._latest: ChampSelectState | None = None
         self._computing = False
@@ -127,12 +130,16 @@ class ChampSelectController(QObject):
         if state != self._state:
             return  # the session moved on while this was being fetched
         self._view = view
+        key = (view.build.champion_id, view.build.position) if view.build is not None else None
+        if key != self._picked_for:          # another champion or role: start from the best options again
+            self._picked, self._picked_for = (0, 0), key
         self._refresh()
 
     def _refresh(self) -> None:
         if self._view is None:
             return
-        self._panel.show_view(self._view, self._static, self._images, self._choices, self._status)
+        self._panel.show_view(self._view, self._static, self._images, self._choices, self._status,
+                              picked=self._picked)
         self._place(self._panel)
         if self._client_front:
             self._panel.show()
@@ -148,6 +155,22 @@ class ChampSelectController(QObject):
             self._refresh()
 
     # ---- clicks -> client writes -------------------------------------------------------
+    def on_rune_option(self, index: int) -> None:
+        build = self._view.build if self._view is not None else None
+        if build is not None and 0 <= index < len(build.rune_choices):
+            self._picked = (index, self._picked[1])
+            self._refresh()
+
+    def on_core_option(self, index: int) -> None:
+        build = self._view.build if self._view is not None else None
+        if build is not None and 0 <= index < len(build.core_choices):
+            self._picked = (self._picked[0], index)
+            self._refresh()
+
+    def chosen_core(self, champion_id: int | None) -> tuple[int, ...] | None:
+        """The core path imported for this champion in this session (the in-game panel follows it)."""
+        return self._chosen_core.get(champion_id) if champion_id is not None else None
+
     def on_import_all(self) -> None:
         with self._job_lock:
             pending = self._computing and self._latest is not None and self._latest.my_champion != (
@@ -159,7 +182,7 @@ class ChampSelectController(QObject):
         if not self._s.rune_page_id:
             self._ask_for_page()
             return
-        state, build, page_id = self._state, self._view.build, self._s.rune_page_id
+        state, build, page_id = self._state, self._view.build.choose(*self._picked), self._s.rune_page_id
         champion = self._static.champion(build.champion_id)
         key = champion.key if champion else str(build.champion_id)
         name = champion.name if champion else f"#{build.champion_id}"
@@ -172,13 +195,15 @@ class ChampSelectController(QObject):
                                            valid=getattr(self._static, "rune_page_valid", None))
             spells = import_spells(self._lcu, state.my_spells, build.spells)
             items = import_item_set(self._lcu, state.summoner_id, build, key, name)
-            self._import_done.emit((runes, new_page, spells, items))
+            self._import_done.emit((runes, new_page, spells, items, build))
 
         self._run(work)
 
     def _on_import_done(self, payload) -> None:
-        runes, new_page, spells, items = payload
+        runes, new_page, spells, items, build = payload
         self._busy = False
+        if items.ok:
+            self._chosen_core[build.champion_id] = build.core
         if new_page != self._s.rune_page_id:
             self._s.rune_page_id = new_page
             self._persist()

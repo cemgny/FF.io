@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt
 from lolhelper.champselect.ddragon import Champion
 from lolhelper.champselect.panel import ChampSelectPanel, view_icon_urls
 from lolhelper.champselect.session import ChampSelectView
-from lolhelper.champselect.stats import Build, Counter, RunePage
+from lolhelper.champselect.stats import Build, Counter, ItemChoice, RuneChoice, RunePage
 
 RUNES = RunePage(8000, 8300, (8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001))
 BUILD = Build(64, "JUNGLE", 0.509, 12345, RUNES, (4, 11), (1101, 2003), (6692, 3071, 6333), (3047,),
@@ -175,3 +175,50 @@ def test_panel_has_height_when_shown_with_empty_status_and_grows_while_visible(q
     assert p.height() > small + 150 and p.height() >= p.sizeHint().height()
     p.show_view(replace(VIEW, build=None), Names(), Images(), None, "")
     assert p.height() == small
+
+
+RUNES2 = RunePage(8100, 8300, (8112, 8139, 8138, 8135, 8304, 8347, 5005, 5008, 5001))
+CHOICES_BUILD = replace(
+    BUILD,
+    rune_choices=(RuneChoice(RUNES, 0.531, 9000, 0.4), RuneChoice(RUNES2, 0.512, 4000, 0.2)),
+    core_choices=(ItemChoice((6692, 3071, 6333), 0.54, 5000, 0.3), ItemChoice((3142, 6692, 3071), 0.52, 3000, 0.2),
+                  ItemChoice((6610, 3071, 3053), 0.50, 800, 0.06)),
+)
+
+
+def _panel(qtbot):
+    p = ChampSelectPanel()
+    qtbot.addWidget(p)
+    return p
+
+
+def test_build_options_show_their_win_rates_and_report_clicks(qtbot):
+    p = _panel(qtbot)
+    p.show_view(replace(VIEW, build=CHOICES_BUILD), Names(), Images(), None, "")
+    assert len(p.rune_option_buttons) == 2 and len(p.core_option_buttons) == 3
+    assert "53.1%" in p.rune_option_buttons[0].text() and p.rune_option_buttons[0].isChecked()
+    with qtbot.waitSignal(p.core_option_chosen, timeout=1000) as blocker:
+        p.core_option_buttons[1].click()
+    assert blocker.args == [1]
+    with qtbot.waitSignal(p.rune_option_chosen, timeout=1000) as blocker:
+        p.rune_option_buttons[1].click()
+    assert blocker.args == [1]
+
+
+def test_panel_shows_the_picked_options(qtbot):
+    p = _panel(qtbot)
+    p.show_view(replace(VIEW, build=CHOICES_BUILD), Names(), Images(), None, "", picked=(1, 1))
+    assert p.rune_option_buttons[1].isChecked() and not p.rune_option_buttons[0].isChecked()
+    assert "rune8112" in p.rune_tiles[0].toolTip()                     # keystone of the second page
+    assert [t.toolTip() for t in p.item_tiles[2:5]] == ["item3142", "item6692", "item3071"]
+
+
+def test_no_option_buttons_with_a_single_choice(qtbot):
+    p = _panel(qtbot)
+    p.show_view(VIEW, Names(), Images(), None, "")
+    assert p.rune_option_buttons == [] and p.core_option_buttons == []
+
+
+def test_icons_of_every_option_are_downloaded_too():
+    urls = set(view_icon_urls(replace(VIEW, build=CHOICES_BUILD), Names()))
+    assert {"u:rune:8112", "u:rune:8135", "u:item:3142", "u:item:6610", "u:item:3053"} <= urls

@@ -11,7 +11,7 @@ import logging
 import os
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..fileutil import atomic_write
@@ -23,6 +23,7 @@ API = "https://lol-api-champion.op.gg/api/global/champions/ranked"
 POSITIONS = {"top": "TOP", "jungle": "JUNGLE", "middle": "MID", "bottom": "ADC", "utility": "SUPPORT"}
 POSITION_NAME = {"TOP": "Top", "JUNGLE": "Jungle", "MID": "Mid", "ADC": "Bot", "SUPPORT": "Support"}
 MIN_PICK_RATE = 0.05
+CHOICES = 3   # rune pages and core paths offered in champion select
 CACHE_TTL_S = 6 * 3600
 COUNTER_MIN_GAMES = 150
 COUNTER_MIN_SHARE = 0.02
@@ -33,6 +34,24 @@ class RunePage:
     primary_style: int
     sub_style: int
     perks: tuple[int, ...]  # 4 primary + 2 secondary + 3 stat shards
+
+
+@dataclass(frozen=True)
+class RuneChoice:
+    """One rune page from op.gg with its own record."""
+    page: RunePage
+    win_rate: float
+    games: int
+    pick_rate: float
+
+
+@dataclass(frozen=True)
+class ItemChoice:
+    """One core item path from op.gg with its own record."""
+    ids: tuple[int, ...]
+    win_rate: float
+    games: int
+    pick_rate: float
 
 
 @dataclass(frozen=True)
@@ -48,6 +67,14 @@ class Build:
     boots: tuple[int, ...]
     skill_order: tuple[str, ...]
     stale: bool = False
+    rune_choices: tuple[RuneChoice, ...] = ()   # best first; runes == rune_choices[0].page
+    core_choices: tuple[ItemChoice, ...] = ()   # best first; core == core_choices[0].ids
+
+    def choose(self, rune: int, core: int) -> "Build":
+        """This build with the picked rune page and core path (an index out of range keeps the default)."""
+        runes = self.rune_choices[rune].page if 0 <= rune < len(self.rune_choices) else self.runes
+        items = self.core_choices[core].ids if 0 <= core < len(self.core_choices) else self.core
+        return replace(self, runes=runes, core=items)
 
 
 @dataclass(frozen=True)
@@ -62,14 +89,31 @@ def _rate(o: dict) -> float:
     return (o.get("win") or 0) / play if play else 0.0
 
 
+def top_options(options: list[dict], n: int = CHOICES) -> list[dict]:
+    """Options picked in at least 5% of games by win rate (rare ones are noise), then the rest by games."""
+    common = sorted((o for o in options if (o.get("pick_rate") or 0) >= MIN_PICK_RATE), key=_rate, reverse=True)
+    rest = sorted((o for o in options if (o.get("pick_rate") or 0) < MIN_PICK_RATE),
+                  key=lambda o: o.get("play") or 0, reverse=True)
+    return (common + rest)[:n]
+
+
 def pick_best(options: list[dict]) -> dict | None:
     """Highest win rate among options picked in at least 5% of games; else the most played one."""
-    if not options:
+    best = top_options(options, 1)
+    return best[0] if best else None
+
+
+def _rune_choice(r: dict) -> RuneChoice | None:
+    perks = tuple(r["primary_rune_ids"]) + tuple(r["secondary_rune_ids"]) + tuple(r["stat_mod_ids"])
+    if len(perks) != 9:
         return None
-    common = [o for o in options if (o.get("pick_rate") or 0) >= MIN_PICK_RATE]
-    if common:
-        return max(common, key=_rate)
-    return max(options, key=lambda o: o.get("play") or 0)
+    page = RunePage(int(r["primary_page_id"]), int(r["secondary_page_id"]), tuple(int(p) for p in perks))
+    return RuneChoice(page, _rate(r), int(r.get("play") or 0), float(r.get("pick_rate") or 0.0))
+
+
+def _item_choice(o: dict) -> ItemChoice:
+    return ItemChoice(tuple(int(i) for i in o.get("ids", [])), _rate(o), int(o.get("play") or 0),
+                      float(o.get("pick_rate") or 0.0))
 
 
 class StatsService:
@@ -107,9 +151,10 @@ class StatsService:
         if data is None:
             return None
         try:
-            r = pick_best(data["runes"])
-            perks = tuple(r["primary_rune_ids"]) + tuple(r["secondary_rune_ids"]) + tuple(r["stat_mod_ids"])
-            if len(perks) != 9:
+            rune_choices = tuple(c for c in (_rune_choice(r) for r in top_options(data["runes"])) if c)
+            core_choices = tuple(c for c in (_item_choice(o) for o in top_options(data.get("core_items", [])))
+                                 if c.ids)
+            if not rune_choices:
                 return None
             spells = tuple(pick_best(data["summoner_spells"])["ids"])
             pos_stats = next((p["stats"] for p in data["summary"].get("positions", []) if p.get("name") == position), None)
@@ -121,13 +166,15 @@ class StatsService:
                 position=position,
                 win_rate=float(stats.get("win_rate") or 0.0),
                 games=games,
-                runes=RunePage(int(r["primary_page_id"]), int(r["secondary_page_id"]), tuple(int(p) for p in perks)),
+                runes=rune_choices[0].page,
                 spells=(int(spells[0]), int(spells[1])),
                 starter=tuple((pick_best(data.get("starter_items", [])) or {}).get("ids", [])),
-                core=tuple((pick_best(data.get("core_items", [])) or {}).get("ids", [])),
+                core=core_choices[0].ids if core_choices else (),
                 boots=tuple((pick_best(data.get("boots", [])) or {}).get("ids", [])),
                 skill_order=tuple(skills[0].get("order", [])),
                 stale=stale,
+                rune_choices=rune_choices,
+                core_choices=core_choices,
             )
         except (KeyError, TypeError, ValueError, IndexError):
             log.warning("unexpected op.gg build payload for %s %s", champion_id, position)

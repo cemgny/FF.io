@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from lolhelper.champselect.controller import ChampSelectController
@@ -15,8 +16,9 @@ class FakePanel:
     def __init__(self):
         self.views, self.hidden, self.visible = [], 0, False
 
-    def show_view(self, view, names, images, choices, status):
+    def show_view(self, view, names, images, choices, status, picked=(0, 0)):
         self.views.append((view, choices, status))
+        self.picked = picked
         self.images = images
 
     def show(self):
@@ -30,6 +32,7 @@ class FakePanel:
 class FakeStats:
     def __init__(self):
         self.builds = 0
+        self.result = BUILD
         self.fail_once = False
         self.last_champion = None
 
@@ -48,7 +51,7 @@ class FakeStats:
             raise PermissionError("cache file in use")
         self.builds += 1
         self.last_champion = cid
-        return BUILD
+        return replace(self.result, champion_id=cid)
 
 
 class FakeStatic:
@@ -245,3 +248,48 @@ def test_panel_hides_when_the_client_is_not_in_front():
     assert not panel.visible
     c.on_focus(True)
     assert panel.visible
+
+
+
+def _with_choices():
+    from lolhelper.champselect.stats import ItemChoice, RuneChoice, RunePage
+
+    other = RunePage(8100, 8300, (8112, 8139, 8138, 8135, 8304, 8347, 5005, 5008, 5001))
+    return replace(BUILD, rune_choices=(RuneChoice(BUILD.runes, 0.53, 9000, 0.4), RuneChoice(other, 0.51, 4000, 0.2)),
+                   core_choices=(ItemChoice(BUILD.core, 0.54, 5000, 0.3), ItemChoice((3142, 6692, 3071), 0.52, 3000, 0.2)))
+
+
+def test_import_uses_the_picked_runes_and_items():
+    c, s, panel, lcu, stats, _ = make(Settings(rune_page_id=102))
+    stats.result = _with_choices()
+    c.on_lcu("ChampSelect", SESSION)
+    c.on_rune_option(1)
+    c.on_core_option(1)
+    assert panel.picked == (1, 1)
+    c.on_import_all()
+    page = next(b for m, p, b in lcu.calls if (m, p) == ("PUT", "/lol-perks/v1/pages/102"))
+    assert page["primaryStyleId"] == 8100 and page["selectedPerkIds"][0] == 8112
+    sets = next(b for m, p, b in lcu.calls if (m, p) == ("PUT", "/lol-item-sets/v1/item-sets/222/sets"))
+    assert '"3142"' in json.dumps(sets)
+    assert c.chosen_core(64) == (3142, 6692, 3071)       # the in-game NEXT ITEMS panel follows this pick
+
+
+def test_picks_start_over_for_another_champion():
+    c, _, panel, _, stats, _ = make()
+    stats.result = _with_choices()
+    c.on_lcu("ChampSelect", SESSION)
+    c.on_core_option(1)
+    other = json.loads(json.dumps(SESSION))
+    me = next(p for p in other["myTeam"] if p["cellId"] == other["localPlayerCellId"])
+    me["championPickIntent"] = 59
+    c.on_lcu("ChampSelect", other)
+    assert panel.picked == (0, 0) and c.chosen_core(59) is None
+
+
+def test_out_of_range_picks_are_ignored():
+    c, _, panel, _, stats, _ = make()
+    stats.result = _with_choices()
+    c.on_lcu("ChampSelect", SESSION)
+    c.on_core_option(7)
+    c.on_rune_option(-1)
+    assert panel.picked == (0, 0)

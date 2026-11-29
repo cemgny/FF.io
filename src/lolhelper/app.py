@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QThread, QTimer, Signal
@@ -174,6 +175,8 @@ def main(argv: list[str] | None = None) -> int:
     lcu_worker.changed.connect(champ.on_lcu)
     champ_panel.import_all.connect(champ.on_import_all)
     champ_panel.page_chosen.connect(champ.on_page_chosen)
+    champ_panel.rune_option_chosen.connect(champ.on_rune_option)
+    champ_panel.core_option_chosen.connect(champ.on_core_option)
 
     tiles_window = ObjectiveTiles()
     objectives = ObjectiveTilesController(
@@ -277,7 +280,11 @@ def main(argv: list[str] | None = None) -> int:
             return None, None
         stats = StatsService(cache / "stats", static.version, settings.stats_tier)
         role = position or stats.main_position(cid)
-        return role, (stats.build(cid, role) if role else None)
+        build = stats.build(cid, role) if role else None
+        picked = champ.chosen_core(cid)   # the core path imported in champion select, if another one was picked
+        if build is not None and picked:
+            build = replace(build, core=picked)
+        return role, build
 
     def lane_profile(champion_key: str, position: str | None):
         role, build = role_build(champion_key, position)

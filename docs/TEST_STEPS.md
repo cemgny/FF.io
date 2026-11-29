@@ -19,6 +19,9 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] Panel istemcinin yanında açılıyor mu (1080p'de de istemciyi kapatmamalı)?
 - [ ] Karşı takım seçince **COUNTERS** satırında 5 şampiyon ikonu + kazanma oranı; yasaklı/alınmış şampiyonlar listede yok.
 - [ ] Şampiyon üzerine gelince build: rün ağacı ikonları, spell'ler, yetenek sırası (Q › W › E), itemler.
+- [ ] **Build seçimi (yeni):** RUNES ve ITEMS başlıklarının yanında en yüksek winrate'li 3 seçenek (yüzdeleriyle);
+      tıklayınca altındaki rün sayfası / item yolu değişiyor. IMPORT ALL seçili olanı yükler; oyunda NEXT ITEMS da
+      seçtiğin item yolunu izler.
 - [ ] **IMPORT ALL** → ilk seferde "hangi rün sayfası" sorusu → bir sayfa seç → rünler yalnızca o sayfaya yazılıyor,
       diğer sayfalar değişmiyor; Flash aynı tuşta; mağazada "Feeder.io – <şampiyon>" item seti.
 - [ ] ARAM / Arena lobisinde panel **görünmemeli**.

@@ -6,7 +6,7 @@ Icons are only read from disk here (ImageStore.local); the controller downloads 
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
                                QWidget)
 
@@ -40,6 +40,10 @@ QPushButton#import {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #d
 QPushButton#import:disabled {{ background: #2a2f36; color: #6b7280; border: 1px solid #3a3f46; }}
 QPushButton#choose {{ background: #1e2328; color: #c8aa6e; border: 1px solid #785a28; border-radius: 3px; padding: 4px 8px; }}
 QComboBox {{ background: #1e2328; color: #cdd6e0; border: 1px solid #3a3f46; padding: 3px; }}
+QPushButton#option {{ background: #1e2328; color: #8c96a0; border: 1px solid #3a3f46; border-radius: 3px;
+    padding: 2px 6px; font-family: 'Segoe UI'; font-size: 11px; font-weight: 600; }}
+QPushButton#option:checked {{ color: #f0e6d2; border: 1px solid #c8aa6e; background: #2a2416; }}
+QPushButton#option:hover {{ border: 1px solid #785a28; }}
 """
 
 
@@ -78,6 +82,11 @@ def view_icon_urls(view: ChampSelectView, names) -> list[str | None]:
         urls += [names.shard_icon_url(p) for p in b.runes.perks[6:]]
         urls += [names.spell_icon_url(s) for s in b.spells]
         urls += [names.item_icon_url(i) for i in b.starter + b.core + b.boots]
+        for choice in b.rune_choices[1:]:   # the other options, so switching to one shows its icons at once
+            urls += [names.rune_icon_url(p) for p in choice.page.perks[:6]]
+            urls += [names.shard_icon_url(p) for p in choice.page.perks[6:]]
+        for choice in b.core_choices[1:]:
+            urls += [names.item_icon_url(i) for i in choice.ids]
         champ = names.champion(b.champion_id)
         if champ is not None:
             for slot in "QWE":
@@ -168,6 +177,8 @@ def _rule() -> QFrame:
 class ChampSelectPanel(QWidget):
     import_all = Signal()
     page_chosen = Signal(int)
+    rune_option_chosen = Signal(int)   # index into build.rune_choices
+    core_option_chosen = Signal(int)   # index into build.core_choices
 
     def __init__(self):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
@@ -182,6 +193,8 @@ class ChampSelectPanel(QWidget):
         self.spell_tiles: list[IconTile] = []
         self.item_tiles: list[IconTile] = []
         self.skill_tiles: list[IconTile] = []
+        self.rune_option_buttons: list[QPushButton] = []
+        self.core_option_buttons: list[QPushButton] = []
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 12)
@@ -233,7 +246,8 @@ class ChampSelectPanel(QWidget):
             _dispose(item)
 
     def show_view(self, view: ChampSelectView, names, images, page_choices: list[tuple[int, str]] | None,
-                  status: str) -> None:
+                  status: str, picked: tuple[int, int] = (0, 0)) -> None:
+        """picked = (rune page, core path) chosen among build.rune_choices / build.core_choices."""
         self._clear_content()
         cl = self._content_layout
 
@@ -265,8 +279,10 @@ class ChampSelectPanel(QWidget):
         cl.addWidget(_rule())
 
         # Build
-        b = view.build
+        full = view.build
+        b = full.choose(*picked) if full is not None else None
         self.rune_tiles, self.spell_tiles, self.item_tiles, self.skill_tiles = [], [], [], []
+        self.rune_option_buttons, self.core_option_buttons = [], []
         if b is None:
             self.champion_name_label.setText("Pick a champion to see its build")
             self.champion_meta_label.setText("")
@@ -295,7 +311,11 @@ class ChampSelectPanel(QWidget):
                               round_=True) for p in r.perks[4:6]]
             shards = [tile(16, names.shard_icon_url(p), names.stat_shard_name(p), round_=True) for p in r.perks[6:]]
             self.rune_tiles = [keystone, *primary, *secondary, *shards]
-            cl.addWidget(_label("RUNES", "section"))
+            self.rune_option_buttons = self._options(
+                [(f"{pct(c.win_rate)}", f"{names.rune_name(c.page.perks[0])} · {pct(c.win_rate)} win rate · "
+                  f"{games(c.games)} games", images.local(names.rune_icon_url(c.page.perks[0])))
+                 for c in full.rune_choices], picked[0], self.rune_option_chosen)
+            cl.addLayout(_row(_label("RUNES", "section"), None, *self.rune_option_buttons, spacing=4))
             cl.addLayout(_row(keystone, *primary, 6, *secondary, 6, *shards, None, spacing=4))
 
             self.spell_tiles = [tile(28, names.spell_icon_url(s), names.spell_name(s)) for s in b.spells]
@@ -318,7 +338,11 @@ class ChampSelectPanel(QWidget):
                 self.item_tiles += tiles
                 if tiles:
                     groups.append((title, tiles))
-            cl.addWidget(_label("ITEMS", "section"))
+            self.core_option_buttons = self._options(
+                [(f"#{i + 1} {pct(c.win_rate)}", " › ".join(names.item_name(x) for x in c.ids)
+                  + f" · {pct(c.win_rate)} win rate · {games(c.games)} games", None)
+                 for i, c in enumerate(full.core_choices)], picked[1], self.core_option_chosen)
+            cl.addLayout(_row(_label("ITEMS", "section"), None, *self.core_option_buttons, spacing=4))
             item_row: list = []
             for gi, (_, tiles) in enumerate(groups):
                 if gi:
@@ -337,6 +361,24 @@ class ChampSelectPanel(QWidget):
         self.import_button.setEnabled(b is not None and page_choices is None)
         self.status_label.setText(status)
         self._fit_height()
+
+    def _options(self, entries: list[tuple[str, str, object]], picked: int, signal) -> list[QPushButton]:
+        """One toggle per choice (none when there is nothing to choose); a click reports its index."""
+        if len(entries) < 2:
+            return []
+        buttons = []
+        for i, (text, tooltip, icon_path) in enumerate(entries):
+            btn = QPushButton(text)
+            btn.setObjectName("option")
+            btn.setCheckable(True)
+            btn.setChecked(i == picked)
+            btn.setToolTip(tooltip)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            if icon_path:
+                btn.setIcon(QIcon(str(icon_path)))
+            btn.clicked.connect(lambda _=False, index=i: signal.emit(index))
+            buttons.append(btn)
+        return buttons
 
     def _fit_height(self) -> None:
         # Widgets added to an already visible window are shown by a queued event; show them now so

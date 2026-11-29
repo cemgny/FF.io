@@ -3,7 +3,7 @@ import os
 import time
 from pathlib import Path
 
-from lolhelper.champselect.stats import StatsService, pick_best
+from lolhelper.champselect.stats import StatsService, pick_best, top_options
 
 FIX = Path(__file__).parent / "fixtures" / "opgg"
 
@@ -105,3 +105,31 @@ def test_odd_list_shapes_do_not_raise(tmp_path):
     odd = json.dumps({"data": [{"id": 64, "positions": [{"name": "JUNGLE", "stats": ["x"]}, "junk"]}]}).encode()
     s = StatsService(tmp_path, "16.23.1", "emerald_plus", fetch=lambda url: odd)
     assert s.role_rate(64, "JUNGLE") == 0.0 and s.main_position(64) in (None, "JUNGLE")
+
+
+def test_top_options_rank_common_ones_by_win_rate_then_the_rest_by_games():
+    options = [
+        {"ids": [1], "play": 100, "win": 70, "pick_rate": 0.01},
+        {"ids": [2], "play": 3000, "win": 1590, "pick_rate": 0.30},
+        {"ids": [3], "play": 5000, "win": 2500, "pick_rate": 0.50},
+        {"ids": [4], "play": 400, "win": 260, "pick_rate": 0.04},
+    ]
+    assert [o["ids"] for o in top_options(options, 3)] == [[2], [3], [4]]
+    assert top_options([], 3) == [] and pick_best(options)["ids"] == [2]
+
+
+def test_build_offers_the_top_three_rune_pages_and_core_paths(tmp_path):
+    b = svc(tmp_path).build(64, "JUNGLE")
+    assert len(b.rune_choices) == 3 and len(b.core_choices) == 3
+    assert b.runes == b.rune_choices[0].page and b.core == b.core_choices[0].ids
+    common = [c.win_rate for c in b.core_choices if c.pick_rate >= 0.05]
+    assert common == sorted(common, reverse=True)
+    assert all(c.games > 0 and len(c.page.perks) == 9 for c in b.rune_choices)
+
+
+def test_choose_swaps_in_the_picked_runes_and_items(tmp_path):
+    b = svc(tmp_path).build(64, "JUNGLE")
+    picked = b.choose(1, 2)
+    assert picked.runes == b.rune_choices[1].page and picked.core == b.core_choices[2].ids
+    assert picked.spells == b.spells and picked.starter == b.starter and picked.boots == b.boots
+    assert b.choose(9, 9) == b and b.choose(0, 0) == b
