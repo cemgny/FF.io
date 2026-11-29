@@ -1,8 +1,8 @@
 """Short sound cues: a dragon roar for the 60/30/15 s dragon notices, a soft chime for other notices (MISS),
 a tick for the last 3 seconds and a caution cue when the enemy jungler shows up.
 
-The roar is a bundled CC0 recording (assets/sounds/CREDITS.txt); the other cues are synthesised (no game audio is
-copied) and written once to the cache folder.
+The roar and the jungler cue (a sword drawn) are bundled CC0 recordings (assets/sounds/CREDITS.txt); the chime and
+the tick are synthesised (no game audio is copied) and written once to the cache folder.
 """
 
 from __future__ import annotations
@@ -24,9 +24,10 @@ log = logging.getLogger(__name__)
 RATE = 44100
 TICK_FROM = 3
 ROAR_PREFIXES = ("DRAGON IN ", "ELDER IN ")
-SYNTH_KINDS = ("chime", "tick", "caution")
+SYNTH_KINDS = ("chime", "tick")
 ROAR_FILE = Path(__file__).parent / "assets" / "sounds" / "dragon_roar.wav"
-BUNDLED = {"roar": ROAR_FILE}
+JUNGLER_FILE = Path(__file__).parent / "assets" / "sounds" / "jungler_spotted.wav"
+BUNDLED = {"roar": ROAR_FILE, "caution": JUNGLER_FILE}
 
 
 def sound_for(alert: Alert) -> str | None:
@@ -49,18 +50,6 @@ def _samples(kind: str):
             * min(1.0, t / (RATE * 0.005)) * math.exp(-t / (RATE * 0.18))
             for t in range(n)
         ]
-    if kind == "caution":  # two short descending tones, a little buzzy so it cuts through game audio
-        out = []
-        for freq, length in ((1318.5, 0.11), (0.0, 0.04), (987.8, 0.16)):
-            n = int(RATE * length)
-            for t in range(n):
-                if not freq:
-                    out.append(0.0)
-                    continue
-                env = min(1.0, t / (RATE * 0.004)) * min(1.0, (n - t) / (RATE * 0.02))
-                x = 2 * math.pi * freq * t / RATE
-                out.append(env * (0.7 * math.sin(x) + 0.2 * math.sin(2 * x) + 0.1 * math.sin(3 * x)))
-        return out
     n = int(RATE * 0.06)  # tick: short, bright click
     return [math.sin(2 * math.pi * 1600 * t / RATE) * math.exp(-t / (RATE * 0.012)) for t in range(n)]
 

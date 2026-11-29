@@ -1,7 +1,7 @@
 import wave
 
 from lolhelper.dragon import Alert
-from lolhelper.sound import ROAR_FILE, AlertSound, make_wav, sound_for
+from lolhelper.sound import JUNGLER_FILE, ROAR_FILE, AlertSound, make_wav, sound_for
 
 
 def test_sound_for_alerts():
@@ -43,19 +43,30 @@ def test_alert_sound_plays_and_respects_settings(tmp_path):
 def test_prepare_writes_both_sounds_and_play_never_raises(tmp_path):
     s = AlertSound(tmp_path, play=FakePlayer())
     s.prepare()
-    assert all((tmp_path / f"{k}.wav").exists() for k in ("chime", "tick", "caution"))
+    assert all((tmp_path / f"{k}.wav").exists() for k in ("chime", "tick"))
     (tmp_path / "blocked").write_text("a file, not a folder")
     broken = AlertSound(tmp_path / "blocked" / "sounds", play=FakePlayer())
     broken.play(Alert("DRAGON IN 60s", "big"), enabled=True, volume=70)  # must not raise
 
 
-def test_caution_sound(tmp_path):
-    player = FakePlayer()
-    s = AlertSound(tmp_path, play=player)
+def test_jungler_cue_plays_the_bundled_sword(tmp_path):
+    played = []
+    s = AlertSound(tmp_path, play=lambda path, volume: played.append((path, volume)))
     s.play_kind("caution", enabled=True, volume=80)
-    assert player.played == ["caution.wav"] and player.volume == 0.8
-    with wave.open(str(tmp_path / "caution.wav")) as w:
-        assert 0.2 < w.getnframes() / w.getframerate() < 0.8
+    assert played == [(JUNGLER_FILE, 0.8)] and not (tmp_path / "caution.wav").exists()
+
+
+def test_bundled_sword_is_short_and_clean():
+    import numpy as np
+
+    rate, x = _read(JUNGLER_FILE)
+    assert 0.3 < len(x) / rate < 1.2               # a quick cue, never in the way of the game audio
+    assert np.abs(x).max() < 0.95
+
+
+def test_sword_credit_ships_with_it():
+    credits = (JUNGLER_FILE.parent / "CREDITS.txt").read_text(encoding="utf-8")
+    assert "freesound.org/people/Qat/sounds/107589" in credits
 
 
 

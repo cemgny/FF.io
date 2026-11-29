@@ -3,3 +3,9 @@ dragon_roar.wav
            https://freesound.org/people/bevibeldesign/sounds/315798/
   License: CC0 1.0 (public domain dedication) - no attribution required; credited anyway.
   Changes: converted to 44.1 kHz mono WAV, leading silence trimmed, peak-normalised, short fade in/out.
+
+jungler_spotted.wav
+  Source:  "unsheath_sword.wav" by Qat
+           https://freesound.org/people/Qat/sounds/107589/
+  License: CC0 1.0 (public domain dedication) - no attribution required; credited anyway.
+  Changes: converted to 44.1 kHz mono WAV, silence trimmed, peak-normalised, short fade in/out.
