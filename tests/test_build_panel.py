@@ -74,3 +74,9 @@ def test_move_mode_saves_bp(qtbot):
     with qtbot.waitSignal(p.moved, timeout=1000) as blocker:
         p.set_move_mode(False)
     assert blocker.args[0] == [round((start[0] - 100) * 10000 / 2000), round((start[1] + 50) * 10000 / 1000)]
+
+
+def test_height_fits_the_rows(qtbot):
+    p = make(qtbot)
+    assert p.height() == p.layout().totalHeightForWidth(p.width()) or p.height() == p.layout().totalSizeHint().height()
+    assert p.height() < 3 * 60 + 60
