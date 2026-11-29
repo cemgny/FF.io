@@ -22,6 +22,10 @@ POSITION_LANE = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "BOT
 ROLE_LANE = {"TOP": "TOP", "MID": "MID", "ADC": "BOT", "SUPPORT": "BOT", "JUNGLE": None}
 LOW_HP, LOW_MANA = 0.35, 0.20
 LANER_FRESH_S = 3.0
+PUSH_FRONT = 0.6          # our wave front past this share of the lane = pushing
+AHEAD_SLACK = 0.03
+WORTHWHILE_GOLD = 700     # a recall for less than this is not worth it
+WAVE_GRACE_S = 15.0       # a wave can still be farmed this long after it reaches the lane middle
 JUNGLE_SLACK = 1500.0
 
 
@@ -65,7 +69,11 @@ def _jungler_far(jv: JunglerView | None, point: tuple[float, float]) -> bool:
 
 def push_read(minions: list[MinionDot], lane: str, my_team: str, enemy_laner_seen_ago: float | None,
               jungler: JunglerView | None) -> str | None:
-    """'SAFE' / 'RISKY' (our wave is past the middle), 'INCOMING' (theirs pushes into us), 'EVEN', or None."""
+    """'SAFE' / 'RISKY' / 'UNKNOWN' (our wave is pushing), 'INCOMING' (theirs pushes into us), 'EVEN', or None.
+
+    Pushing = our wave front is past PUSH_FRONT with no enemy wave ahead of it (or ours clearly bigger);
+    two waves meeting near the middle is not a push. With the enemy jungler's whereabouts unknown the
+    read is UNKNOWN, not RISKY (spec: say "unknown" when the jungler is unknown)."""
     ours, theirs = [], []
     for dot in minions:
         lp = lane_progress(lane, dot.xy, my_team)
@@ -75,7 +83,10 @@ def push_read(minions: list[MinionDot], lane: str, my_team: str, enemy_laner_see
         return None
     if ours:
         front, point = max(ours)
-        if front >= 0.5:
+        ahead = [p for p, _ in theirs if p >= front - AHEAD_SLACK]
+        if front >= PUSH_FRONT and (not ahead or len(ours) >= 2 * len(theirs)):
+            if jungler is None or jungler.status in ("unknown", "never"):
+                return "UNKNOWN"
             fresh = enemy_laner_seen_ago is not None and enemy_laner_seen_ago <= LANER_FRESH_S
             return "SAFE" if fresh and _jungler_far(jungler, point) else "RISKY"
     if theirs and min(theirs)[0] <= 0.4:
@@ -84,21 +95,25 @@ def push_read(minions: list[MinionDot], lane: str, my_team: str, enemy_laner_see
 
 
 def back_advice(hp_frac: float, mana_frac: float | None, lane: str, next_buy: tuple[int, int] | None,
-                push: str | None, wave_eta: float, s: Settings, threats_missing: bool,
+                push: str | None, wave_eta: float, s: Settings, jungler_missing: bool,
                 item_name: Callable[[int], str]) -> tuple[str, str] | None:
+    """Spec §7.6: BACK only when reasons combine — a worthwhile buy plus low HP/mana or a pushed wave,
+    or low HP while the enemy jungler is unaccounted for. A buy on its own is a quiet ITEM hint."""
     reason = ""
     if hp_frac < LOW_HP:
         reason = "Low HP"
     elif mana_frac is not None and mana_frac < LOW_MANA:
         reason = "Low mana"
-    if reason and threats_missing:
+    if reason and jungler_missing:
         reason += ", jungler missing"
     buy = f"{next_buy[1]}g · {item_name(next_buy[0])}" if next_buy else ""
-    if reason or (next_buy and push in ("SAFE", "RISKY")):
+    worthwhile = next_buy is not None and next_buy[1] >= WORTHWHILE_GOLD
+    pushed = push in ("SAFE", "RISKY", "UNKNOWN")
+    if (worthwhile and (reason or pushed)) or (reason and jungler_missing):
         need = s.recall_s + WALK_S.get(lane, 30.0)
-        missed = 0 if need <= wave_eta else math.ceil((need - wave_eta) / s.wave_interval_s)
+        missed = max(0, math.ceil((need - WAVE_GRACE_S - wave_eta) / s.wave_interval_s))
         timing = "catch the next wave" if missed == 0 else f"miss {missed} wave" + ("s" if missed > 1 else "")
-        return "BACK", " · ".join(p for p in (reason, buy, timing) if p)
+        return "BACK", " · ".join(p for p in (reason, buy if worthwhile else "", timing) if p)
     if next_buy:
         return "ITEM", buy
     return None

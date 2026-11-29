@@ -21,8 +21,9 @@ TEXT = QColor(230, 232, 236)
 MUTED = QColor(150, 158, 168)
 GOLD = QColor(200, 170, 110)
 PUSH_COLOURS = {"SAFE": QColor(90, 200, 130), "RISKY": QColor(235, 170, 60), "INCOMING": QColor(110, 160, 230),
-                "EVEN": MUTED, None: MUTED}
-PUSH_TEXT = {"SAFE": "PUSH SAFE", "RISKY": "PUSH RISKY", "INCOMING": "WAVE INCOMING", "EVEN": "EVEN WAVE", None: "PUSH —"}
+                "UNKNOWN": MUTED, "EVEN": MUTED, None: MUTED}
+PUSH_TEXT = {"SAFE": "PUSH SAFE", "RISKY": "PUSH RISKY", "INCOMING": "WAVE INCOMING", "UNKNOWN": "PUSH ? (jungler unknown)",
+             "EVEN": "EVEN WAVE", None: "PUSH —"}
 BACK_COLOUR = QColor(230, 90, 70)
 
 

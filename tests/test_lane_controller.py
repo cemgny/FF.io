@@ -65,7 +65,7 @@ def test_mid_laner_gets_wave_push_and_item_hints():
     c, hud, _, _ = make(jungler=JunglerView("dead", "Graves", None, 0, 0))
     feed(c, game(), now=10.0)
     c.on_sightings(10.0, [Sighting("Zed", "CHAOS", MID(0.55), 0.95)])
-    c.on_minions(10.0, [MinionDot(MID(0.6), "ORDER"), MinionDot(MID(0.65), "CHAOS")])
+    c.on_minions(10.0, [MinionDot(MID(0.66), "ORDER"), MinionDot(MID(0.64), "ORDER")])
     c.tick(10.0)
     v = hud.views[-1]
     assert v.lane == "MID" and v.wave_eta is not None
@@ -168,3 +168,47 @@ def test_old_minion_frames_are_not_used():
     c.on_minions(10.0, [MinionDot(MID(0.7), "ORDER")])
     c.tick(14.0)                                   # 4 s without fresh minion data
     assert hud.views[-1].push is None
+
+
+def test_push_state_must_hold_before_the_hud_changes():
+    c, hud, _, _ = make(jungler=JunglerView("dead", "Graves", None, 0, 0))
+    feed(c, game(), now=10.0)
+    c.on_sightings(10.0, [Sighting("Zed", "CHAOS", MID(0.55), 0.95)])
+    pushing = [MinionDot(MID(0.66), "ORDER"), MinionDot(MID(0.64), "ORDER")]
+    even = [MinionDot(MID(0.45), "ORDER"), MinionDot(MID(0.5), "CHAOS")]
+    c.on_minions(10.0, pushing)
+    c.tick(10.0)
+    assert hud.views[-1].push == "SAFE"
+    c.on_minions(11.0, even)
+    c.tick(11.0)
+    assert hud.views[-1].push == "SAFE"      # a one-second blip does not flip the read
+    c.on_minions(12.0, pushing)
+    c.tick(12.0)
+    c.on_minions(13.0, even)
+    c.on_sightings(13.0, [Sighting("Zed", "CHAOS", MID(0.55), 0.95)])
+    c.tick(13.0)
+    c.on_minions(15.6, even)
+    c.on_sightings(15.6, [Sighting("Zed", "CHAOS", MID(0.55), 0.95)])
+    c.tick(15.6)
+    assert hud.views[-1].push == "EVEN"      # held for 2.5 s
+
+
+def test_no_advice_while_dead_or_before_1_30():
+    c, hud, _, _ = make(jungler=JunglerView("dead", "Graves", None, 0, 0))
+    r = game(hp=0.0)
+    r["allPlayers"][0]["isDead"] = True
+    feed(c, r, now=10.0)
+    c.tick(10.0)
+    assert hud.views[-1].advice is None
+    c, hud, _, _ = make()
+    feed(c, game(t=60.0), now=10.0)
+    c.tick(10.0)
+    assert hud.views[-1].advice is None
+
+
+def test_no_back_in_our_base():
+    c, hud, _, _ = make(jungler=JunglerView("dead", "Graves", None, 0, 0))
+    feed(c, game(hp=0.2), now=10.0)
+    c.on_sightings(10.0, [Sighting("ChampA1", "ORDER", (900.0, 900.0), 0.95)])   # me, in our fountain
+    c.tick(10.0)
+    assert hud.views[-1].advice is None or hud.views[-1].advice[0] != "BACK"

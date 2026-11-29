@@ -47,3 +47,9 @@ def test_hidden_without_view(qtbot):
 def test_sits_under_the_objective_tiles(qtbot):
     w = make(qtbot, LaneView("MID", 5.0, False, None, None))
     assert (w.x(), w.y()) == (1000, 800 + 44 + 2 * 4 + 4)
+
+
+def test_unknown_push_text(qtbot):
+    w = make(qtbot, LaneView("MID", 5.0, False, "UNKNOWN", None))
+    render(w)
+    assert w.last_texts[1] == "PUSH ? (jungler unknown)"

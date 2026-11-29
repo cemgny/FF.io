@@ -58,20 +58,31 @@ def test_no_minions_means_no_push_read():
     assert push_read([], "MID", "ORDER", 1.0, SAFE_JUNGLER) is None
 
 
+def test_push_needs_our_wave_past_60_percent_with_nothing_ahead():
+    wave = dots("ORDER", [MID_AT(0.66), MID_AT(0.64)]) + dots("CHAOS", [MID_AT(0.5)])  # theirs is behind ours
+    assert push_read(wave, "MID", "ORDER", 1.0, SAFE_JUNGLER) == "SAFE"
+    clash = dots("ORDER", [MID_AT(0.62), MID_AT(0.6)]) + dots("CHAOS", [MID_AT(0.66), MID_AT(0.68)])
+    assert push_read(clash, "MID", "ORDER", 1.0, SAFE_JUNGLER) == "EVEN"            # waves meeting: no push
+    big = dots("ORDER", [MID_AT(0.62 + i * 0.01) for i in range(6)]) + dots("CHAOS", [MID_AT(0.7)])
+    assert push_read(big, "MID", "ORDER", 1.0, SAFE_JUNGLER) == "SAFE"              # ours clearly outnumber
+    assert push_read(dots("ORDER", [MID_AT(0.55)]), "MID", "ORDER", 1.0, SAFE_JUNGLER) == "EVEN"
+
+
 def test_push_safe_needs_visible_laner_and_safe_jungler():
-    wave = dots("ORDER", [MID_AT(0.62), MID_AT(0.6)]) + dots("CHAOS", [MID_AT(0.7)])
+    wave = dots("ORDER", [MID_AT(0.66), MID_AT(0.64)])
     assert push_read(wave, "MID", "ORDER", 1.0, SAFE_JUNGLER) == "SAFE"
     assert push_read(wave, "MID", "ORDER", 6.0, SAFE_JUNGLER) == "RISKY"      # laner not seen recently
     assert push_read(wave, "MID", "ORDER", None, SAFE_JUNGLER) == "RISKY"
-
-
-def test_push_risky_when_jungler_unknown():
-    wave = dots("ORDER", [MID_AT(0.62)])
-    assert push_read(wave, "MID", "ORDER", 1.0, UNKNOWN_JUNGLER) == "RISKY"
-    near = JunglerView("seen", "Graves", MID_AT(0.65), 2.0, 760.0)
+    near = JunglerView("seen", "Graves", MID_AT(0.68), 2.0, 760.0)
     assert push_read(wave, "MID", "ORDER", 1.0, near) == "RISKY"
     dead = JunglerView("dead", "Graves", None, 0.0, 0.0)
     assert push_read(wave, "MID", "ORDER", 1.0, dead) == "SAFE"
+
+
+def test_unknown_jungler_means_unknown_not_risky():
+    wave = dots("ORDER", [MID_AT(0.66)])
+    assert push_read(wave, "MID", "ORDER", 1.0, UNKNOWN_JUNGLER) == "UNKNOWN"
+    assert push_read(wave, "MID", "ORDER", 1.0, None) == "UNKNOWN"
 
 
 def test_enemy_wave_pushing_in_and_even():
@@ -81,30 +92,42 @@ def test_enemy_wave_pushing_in_and_even():
 
 
 def test_push_read_from_red_side():
-    wave = dots("CHAOS", [MID_AT(0.38)]) + dots("ORDER", [MID_AT(0.3)])  # we are CHAOS, pushing down
+    wave = dots("CHAOS", [MID_AT(0.34)]) + dots("ORDER", [MID_AT(0.45)])  # we are CHAOS, pushing down
     assert push_read(wave, "MID", "CHAOS", 1.0, JunglerView("dead", "X", None, 0, 0)) == "SAFE"
 
 
 def name(i):
-    return {1036: "Long Sword", 3044: "Phage"}.get(i, f"#{i}")
+    return {1036: "Long Sword", 3044: "Phage", 3071: "Black Cleaver"}.get(i, f"#{i}")
 
 
 def test_gold_alone_is_item_ready_not_back():
     assert back_advice(0.9, 0.8, "MID", (3044, 1100), "EVEN", 20.0, S, False, name) == ("ITEM", "1100g · Phage")
 
 
-def test_low_hp_is_back_with_reason():
+def test_low_hp_needs_a_reason_to_go_back():
     kind, reason = back_advice(0.2, 0.9, "MID", None, "EVEN", 20.0, S, True, name)
     assert kind == "BACK" and reason.startswith("Low HP, jungler missing")
-    assert back_advice(0.9, 0.1, "MID", None, None, 20.0, S, False, name)[1].startswith("Low mana")
-    assert back_advice(0.9, None, "MID", None, None, 20.0, S, False, name) is None  # energy user, healthy
+    assert back_advice(0.2, 0.9, "MID", None, "EVEN", 20.0, S, False, name) is None    # low but safe, no gold
+    kind, reason = back_advice(0.9, 0.1, "MID", (3044, 1100), "EVEN", 20.0, S, False, name)
+    assert kind == "BACK" and reason.startswith("Low mana")
+    assert back_advice(0.9, None, "MID", None, None, 20.0, S, False, name) is None     # energy user, healthy
 
 
-def test_back_now_makes_next_wave():
-    kind, reason = back_advice(0.9, 0.9, "MID", (3044, 1100), "SAFE", 35.0, S, False, name)
-    assert kind == "BACK" and "1100g · Phage" in reason and "catch the next wave" in reason
-    kind, reason = back_advice(0.9, 0.9, "MID", (3044, 1100), "RISKY", 5.0, S, False, name)
+def test_pushed_wave_with_a_meaningful_buy_is_back():
+    assert back_advice(0.9, 0.9, "MID", (3044, 1100), "SAFE", 20.0, S, False, name)[0] == "BACK"
+    assert back_advice(0.9, 0.9, "MID", (1036, 350), "SAFE", 20.0, S, False, name)[0] == "ITEM"   # 350 g: not worth it
+
+
+def test_back_timing_through_the_wave_timer():
+    ev = [{"EventName": "MinionsSpawning", "EventTime": 30.0}]
+    eta_early, _ = wave_timer(snap_with(t=60.0, events=ev), "MID", S)   # next wave reaches mid in 26 s
+    kind, reason = back_advice(0.9, 0.9, "MID", (3044, 1100), "SAFE", eta_early, S, False, name)
+    assert "catch the next wave" in reason
+    eta_late, _ = wave_timer(snap_with(t=80.0, events=ev), "MID", S)    # 6 s
+    kind, reason = back_advice(0.9, 0.9, "MID", (3044, 1100), "SAFE", eta_late, S, False, name)
     assert "miss 1 wave" in reason
+    eta_top, _ = wave_timer(snap_with(t=40.0, events=ev), "TOP", S)     # 26 s for TOP
+    assert "catch the next wave" in back_advice(0.9, 0.9, "TOP", (3044, 1100), "SAFE", eta_top, S, False, name)[1]
 
 
 def sighting(key, xy, team="CHAOS"):

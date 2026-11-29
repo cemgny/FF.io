@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import threading
 from collections.abc import Callable
 from dataclasses import replace
@@ -10,6 +11,7 @@ from PySide6.QtCore import QObject, Signal
 
 from ..config import Settings
 from ..dragon import Alert
+from ..minimap.geometry import FOUNTAIN
 from .economy import next_purchase
 from .geometry import lane_of
 from .hud import LaneView
@@ -17,8 +19,10 @@ from .state import MissTracker, back_advice, lane_of_position, my_lane, push_rea
 
 POSITION_LABEL = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "SUP"}
 
-LANER_STALE_S = 5.0
 MINIONS_FRESH_S = 2.0  # no fresh minion frame (tracking off, game hidden): no push read
+PUSH_HOLD_S = 2.5
+ADVICE_FROM_S = 90.0   # no item/back hints before 1:30 (starting items are bought at the start)
+BASE_RADIUS = 3000.0
 
 
 def _start_thread(fn) -> None:
@@ -52,6 +56,11 @@ class LaneController(QObject):
         self._core: tuple[int, ...] = ()
         self._minions: list = []
         self._minions_at = -1e9
+        self._push_shown: str | None = None
+        self._push_seen = False
+        self._push_pending: str | None = None
+        self._push_since = 0.0
+        self._me_pos: tuple[float, float] | None = None
         self._enemy_seen: dict[str, float] = {}
         self._miss = MissTracker(min_unseen_s=self._s.miss_unseen_s)
 
@@ -99,6 +108,8 @@ class LaneController(QObject):
         for s in sightings:
             if s.team != my_team and s.champion_key:
                 self._enemy_seen[s.champion_key] = clock
+            elif s.team == my_team and s.champion_key == me.champion_key:
+                self._me_pos = s.map_xy
         enemy_laners = {p.champion_key: label for p in snap.players
                         if p.team and p.team != my_team and (label := POSITION_LABEL.get(p.position.upper()))}
         ally_in_lane: dict[str, bool] = {}
@@ -142,10 +153,27 @@ class LaneController(QObject):
         laner_seen_ago = min(seen) if seen else None
         jungler = self._jungler_view(clock)
         minions = self._minions if now - self._minions_at <= MINIONS_FRESH_S else []
-        push = push_read(minions, lane, me.team, laner_seen_ago, jungler)
-        buy = next_purchase(self._core, me.item_ids, snap.current_gold, self._static) if self._core else None
-        threats = (jungler is None or getattr(jungler, "status", "never") in ("unknown", "never")
-                   or laner_seen_ago is None or laner_seen_ago > LANER_STALE_S)
-        advice = back_advice(snap.hp_frac, snap.mana_frac, lane, buy, push, eta, self._s, threats,
-                             self._static.item_name)
+        push = self._steady_push(push_read(minions, lane, me.team, laner_seen_ago, jungler), now)
+        in_base = self._me_pos is not None and math.hypot(
+            self._me_pos[0] - FOUNTAIN[me.team][0], self._me_pos[1] - FOUNTAIN[me.team][1]) <= BASE_RADIUS
+        advice = None
+        if not me.is_dead and clock >= ADVICE_FROM_S:
+            buy = next_purchase(self._core, me.item_ids, snap.current_gold, self._static) if self._core else None
+            jungler_missing = jungler is not None and getattr(jungler, "status", "never") in ("unknown", "never")
+            advice = back_advice(snap.hp_frac, snap.mana_frac, lane, buy, push, eta, self._s, jungler_missing,
+                                 self._static.item_name)
+            if advice is not None and advice[0] == "BACK" and in_base:
+                advice = None  # already home
         return LaneView(lane, eta, cannon, push, advice)
+
+    def _steady_push(self, read: str | None, now: float) -> str | None:
+        """A push read must hold for PUSH_HOLD_S before the HUD changes (no flicker at the clash line)."""
+        if not self._push_seen:
+            self._push_seen, self._push_shown = True, read
+        elif read == self._push_shown:
+            self._push_pending = None
+        elif read != self._push_pending:
+            self._push_pending, self._push_since = read, now
+        elif now - self._push_since >= PUSH_HOLD_S:
+            self._push_shown, self._push_pending = read, None
+        return self._push_shown
