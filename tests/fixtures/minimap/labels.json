@@ -1,0 +1,12 @@
+{
+  "_comment": "Real Practice Tool frames (5120x1440, 500x500 crops). rect = map area inside the crop. Positions are in map-image pixels (crop minus rect origin), checked by eye on 1.5x zooms. 'maybe' = partly hidden under another icon: may or may not be reported.",
+  "ally_team": "ORDER",
+  "enemy_team": "CHAOS",
+  "allies": ["Briar", "Swain", "Kayle", "Urgot", "Shen"],
+  "enemies_in_game": ["Corki", "Sona", "Karthus", "Varus", "Sion"],
+  "frames": {
+    "mm_185450_2.png": {"rect": [43, 42, 478, 477], "enemies": {"Sion": [261, 230], "Sona": [347, 370]}, "maybe": ["Corki"]},
+    "mm_185455_4.png": {"rect": [43, 42, 478, 477], "enemies": {"Sion": [247, 196], "Sona": [357, 364]}, "maybe": ["Corki"]},
+    "mm_185502_7.png": {"rect": [43, 42, 478, 477], "enemies": {"Sion": [233, 196], "Sona": [353, 368]}, "maybe": ["Corki"]}
+  }
+}
