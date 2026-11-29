@@ -34,6 +34,7 @@ STAT_SHARDS = {
     5011: "Health",
     5013: "Tenacity and Slow Resist",
 }
+SHARD_ROWS = ({5008, 5005, 5007}, {5008, 5010, 5001}, {5011, 5013, 5001})  # client's offense/flex/defense rows
 STAT_SHARD_ICONS = {
     5001: "statmodshealthscalingicon",
     5005: "statmodsattackspeedicon",
@@ -96,6 +97,7 @@ class StaticData:
         self._item_desc: dict[int, str] = {}
         self._runes: dict[int, str] = {}
         self._rune_icons: dict[int, str] = {}
+        self._style_slots: dict[int, list[set[int]]] = {}
         self._spells: dict[int, tuple[str, str]] = {}
         self._abilities: dict[str, list[tuple[str, str]] | None] = {}
 
@@ -150,6 +152,7 @@ class StaticData:
         for style in json.loads(runes):
             self._runes[style["id"]] = style["name"]
             self._rune_icons[style["id"]] = style.get("icon", "")
+            self._style_slots[style["id"]] = [{r["id"] for r in slot.get("runes", [])} for slot in style.get("slots", [])]
             for slot in style.get("slots", []):
                 for rune in slot.get("runes", []):
                     self._runes[rune["id"]] = rune["name"]
@@ -169,6 +172,19 @@ class StaticData:
 
     def item_name(self, id: int) -> str:
         return self._items.get(id) or f"#{id}"
+
+    def rune_page_valid(self, page) -> bool:
+        """Does this page fit the current rune trees? (stale stats after a patch can name removed runes)"""
+        primary, sub = self._style_slots.get(page.primary_style), self._style_slots.get(page.sub_style)
+        perks = list(page.perks)
+        if not primary or not sub or page.primary_style == page.sub_style or len(perks) != 9 or len(primary) < 4:
+            return False
+        if any(perks[i] not in primary[i] for i in range(4)):
+            return False
+        sub_slots = [next((i for i, slot in enumerate(sub) if p in slot), None) for p in perks[4:6]]
+        if None in sub_slots or 0 in sub_slots or sub_slots[0] == sub_slots[1]:
+            return False
+        return all(perks[6 + i] in row for i, row in enumerate(SHARD_ROWS))
 
     def item_cost(self, id: int) -> int:
         return self._item_cost.get(id, 0)

@@ -110,7 +110,8 @@ class ChampSelectController(QObject):
         self._refresh()
 
         def work() -> None:
-            runes, new_page = import_runes(self._lcu, page_id, build.runes)
+            runes, new_page = import_runes(self._lcu, page_id, build.runes,
+                                           valid=getattr(self._static, "rune_page_valid", None))
             spells = import_spells(self._lcu, state.my_spells, build.spells)
             items = import_item_set(self._lcu, state.summoner_id, build, key, name)
             self._import_done.emit((runes, new_page, spells, items))

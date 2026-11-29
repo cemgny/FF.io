@@ -59,15 +59,33 @@ def test_runes_put_to_dedicated_page_only():
     assert body["selectedPerkIds"] == list(RUNES.perks) and body["current"] is True
 
 
-def test_runes_put_fails_then_delete_and_post_same_page():
+def test_failed_put_never_deletes_or_recreates():
     lcu = FakeLcu({
         ("GET", "/lol-perks/v1/pages"): pages(),
         ("PUT", "/lol-perks/v1/pages/102"): (400, {"message": "no"}),
-        ("POST", "/lol-perks/v1/pages"): (200, {"id": 555}),
     })
     result, page_id = import_runes(lcu, 102, RUNES)
-    assert result.ok and page_id == 555
-    assert writes(lcu) == [("PUT", "/lol-perks/v1/pages/102"), ("DELETE", "/lol-perks/v1/pages/102"), ("POST", "/lol-perks/v1/pages")]
+    assert not result.ok and page_id == 102
+    assert writes(lcu) == [("PUT", "/lol-perks/v1/pages/102")]
+
+
+def test_put_sends_the_full_page_object():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    import_runes(lcu, 102, RUNES)
+    body = lcu.calls[-1][2]
+    assert body["id"] == 102 and body["order"] == 1 and body["isEditable"] and body["isDeletable"]
+
+
+def test_invalid_runes_write_nothing():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    result, page_id = import_runes(lcu, 102, RUNES, valid=lambda r: False)
+    assert not result.ok and "outdated" in result.message and page_id == 102 and writes(lcu) == []
+
+
+def test_pages_are_read_once():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    import_runes(lcu, 102, RUNES)
+    assert [c for c in lcu.calls if c[0] == "GET"] == [("GET", "/lol-perks/v1/pages", None)]
 
 
 def test_missing_dedicated_page_asks_again_and_writes_nothing():
@@ -112,6 +130,7 @@ def test_item_set_keeps_user_sets():
     assert ours["title"] == "Feeder.io – Lee Sin Jungle"
     assert [b["type"] for b in ours["blocks"]] == ["Starting items", "Core items", "Boots"]
     assert ours["blocks"][1]["items"][0] == {"id": "6692", "count": 1}
+    assert ours["blocks"][0]["showIfSummonerSpell"] == "" and ours["blocks"][0]["hideIfSummonerSpell"] == ""
 
 
 def test_unreachable_client_message():

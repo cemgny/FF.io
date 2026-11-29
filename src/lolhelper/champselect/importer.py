@@ -39,35 +39,37 @@ def editable_pages(lcu) -> list[tuple[int, str]]:
             if isinstance(p, dict) and p.get("isEditable") and p.get("isDeletable")]
 
 
-def import_runes(lcu, page_id: int, runes: RunePage) -> tuple[ImportResult, int]:
-    """Returns the result and the page id to remember (it changes if the page had to be re-created)."""
+def import_runes(lcu, page_id: int, runes: RunePage, valid=None) -> tuple[ImportResult, int]:
+    """Overwrite only the dedicated page, with the full page object; never delete or recreate pages.
+
+    Returns the result and the page id to remember (0 when the dedicated page is gone)."""
     if not page_id:
         return ImportResult(False, "No rune page chosen"), 0
-    status, _ = lcu.get(PAGES)
+    status, pages = lcu.get(PAGES)
     if status == 0:
         return ImportResult(False, MSG_UNREACHABLE), page_id
-    if page_id not in {pid for pid, _ in editable_pages(lcu)}:
+    if not _ok(status) or not isinstance(pages, list):
+        return ImportResult(False, "Runes could not be imported"), page_id
+    page = next((p for p in pages if isinstance(p, dict) and p.get("id") == page_id
+                 and p.get("isEditable") and p.get("isDeletable")), None)
+    if page is None:
         return ImportResult(False, "Feeder.io page not found — choose again"), 0
-    body = {
+    if valid is not None and not valid(runes):
+        return ImportResult(False, "Runes could not be imported (outdated build data)"), page_id
+    body = dict(page)
+    body.update({
         "name": PAGE_NAME,
         "primaryStyleId": runes.primary_style,
         "subStyleId": runes.sub_style,
         "selectedPerkIds": list(runes.perks),
         "current": True,
-    }
+    })
     status, _ = lcu.put(f"{PAGES}/{page_id}", body)
     if _ok(status):
         return ImportResult(True, "Runes imported"), page_id
     if status == 0:
         return ImportResult(False, MSG_UNREACHABLE), page_id
-    # Some client versions refuse edits: re-create *this same* page (never another one).
-    status, _ = lcu.delete(f"{PAGES}/{page_id}")
-    if not _ok(status):
-        return ImportResult(False, "Runes could not be imported"), page_id
-    status, created = lcu.post(PAGES, body)
-    if _ok(status) and isinstance(created, dict) and created.get("id"):
-        return ImportResult(True, "Runes imported"), int(created["id"])
-    return ImportResult(False, "Runes could not be imported — choose the page again"), 0
+    return ImportResult(False, "Runes could not be imported"), page_id
 
 
 def spells_for(current: tuple[int, int], wanted: tuple[int, int]) -> tuple[int, int]:
@@ -86,7 +88,8 @@ def import_spells(lcu, current: tuple[int, int], wanted: tuple[int, int]) -> Imp
 
 
 def _block(title: str, ids: tuple[int, ...]) -> dict:
-    return {"type": title, "items": [{"id": str(i), "count": 1} for i in ids]}
+    return {"type": title, "items": [{"id": str(i), "count": 1} for i in ids],
+            "showIfSummonerSpell": "", "hideIfSummonerSpell": ""}
 
 
 def import_item_set(lcu, summoner_id: int, build: Build, champion_key: str, champion_name: str) -> ImportResult:

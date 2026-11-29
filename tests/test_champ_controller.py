@@ -138,17 +138,27 @@ def test_import_without_page_shows_chooser_then_imports_after_choice():
     assert panel.views[-1][2] == "Runes imported · Spells set · Item set imported"
 
 
-def test_import_saves_new_page_id():
+def test_failed_rune_write_keeps_the_page_and_says_so():
     lcu = FakeLcu({
         ("GET", "/lol-perks/v1/pages"): pages(),
         ("PUT", "/lol-perks/v1/pages/102"): (400, None),
-        ("POST", "/lol-perks/v1/pages"): (200, {"id": 555}),
         ("GET", "/lol-item-sets/v1/item-sets/222/sets"): (200, ITEMSETS),
     })
-    c, s, _, _, _, saved = make(Settings(rune_page_id=102), lcu)
+    c, s, panel, _, _, _ = make(Settings(rune_page_id=102), lcu)
     c.on_lcu("ChampSelect", SESSION)
     c.on_import_all()
-    assert s.rune_page_id == 555 and saved[-1] == 555
+    assert s.rune_page_id == 102
+    assert panel.views[-1][2].startswith("Runes could not be imported")
+    assert not any(m in ("DELETE", "POST") for m, _, _ in lcu.calls)
+
+
+def test_runes_are_validated_against_static_data():
+    c, s, panel, lcu, _, _ = make(Settings(rune_page_id=102))
+    c._static.rune_page_valid = lambda page: False
+    c.on_lcu("ChampSelect", SESSION)
+    c.on_import_all()
+    assert "outdated" in panel.views[-1][2]
+    assert not any(m == "PUT" and "perks" in p for m, p, _ in lcu.calls)
 
 
 def test_deleted_dedicated_page_asks_again():

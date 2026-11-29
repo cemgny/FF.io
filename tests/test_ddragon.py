@@ -85,3 +85,15 @@ def test_abilities_loaded_per_champion_and_cached(tmp_path):
     s.ability("LeeSin", "R")
     assert len(f.calls) == n
     assert s.ability("Nobody", "Q") is None
+
+
+def test_rune_page_validation(tmp_path):
+    from lolhelper.champselect.stats import RunePage
+
+    s = StaticData(tmp_path, fetch=FakeFetch())
+    s.load()
+    good = RunePage(8000, 8300, (8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001))
+    assert s.rune_page_valid(good)
+    assert not s.rune_page_valid(RunePage(8000, 8300, (8010, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 9999)))
+    assert not s.rune_page_valid(RunePage(8000, 8300, (8112, 9111, 9104, 8014, 8304, 8347, 5005, 5008, 5001)))
+    assert not s.rune_page_valid(RunePage(8000, 8000, (8010, 9111, 9104, 8014, 9111, 8014, 5005, 5008, 5001)))
