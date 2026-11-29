@@ -30,7 +30,8 @@ def _icon() -> QIcon:
 class LolTray(QSystemTrayIcon):
     def __init__(self, settings, cursor_lock, on_quit: Callable[[], None], on_change: Callable[[], None],
                  on_calibrate: Callable[[], None] | None = None,
-                 on_move_objectives: Callable[[bool], None] | None = None):
+                 on_move_objectives: Callable[[bool], None] | None = None,
+                 on_move_build_panel: Callable[[bool], None] | None = None):
         super().__init__(_icon())
         self._settings = settings
         self._cursor_lock = cursor_lock
@@ -50,6 +51,11 @@ class LolTray(QSystemTrayIcon):
         self.miss_action.toggled.connect(self._miss_toggled)
         self.objectives_action.toggled.connect(self._objectives_toggled)
         self.move_objectives_action = QAction("Move objective timers", menu, checkable=True)
+        self.build_action = QAction("Build panel", menu, checkable=True)
+        self.build_action.toggled.connect(self._build_toggled)
+        self.move_build_action = QAction("Move build panel", menu, checkable=True)
+        if on_move_build_panel is not None:
+            self.move_build_action.toggled.connect(on_move_build_panel)
         if on_move_objectives is not None:
             self.move_objectives_action.toggled.connect(on_move_objectives)
         self.sound_action.toggled.connect(self._sound_toggled)
@@ -71,9 +77,11 @@ class LolTray(QSystemTrayIcon):
         menu.addAction(self.lane_action)
         menu.addAction(self.miss_action)
         menu.addAction(self.jungler_sound_action)
+        menu.addAction(self.build_action)
         menu.addSeparator()
         menu.addAction(calibrate_action)
         menu.addAction(self.move_objectives_action)
+        menu.addAction(self.move_build_action)
         menu.addSeparator()
         menu.addAction(quit_action)
         self._menu = menu  # keep a reference: the tray does not own the menu
@@ -93,6 +101,7 @@ class LolTray(QSystemTrayIcon):
             (self.lane_action, self._settings.lane_hud_enabled),
             (self.miss_action, self._settings.miss_alerts_enabled),
             (self.jungler_sound_action, self._settings.jungler_sound_enabled),
+            (self.build_action, self._settings.build_panel_enabled),
         ):
             action.blockSignals(True)
             action.setChecked(value)
@@ -109,6 +118,10 @@ class LolTray(QSystemTrayIcon):
 
     def _dragon_toggled(self, checked: bool) -> None:
         self._settings.dragon_alerts_enabled = checked
+        self._on_change()
+
+    def _build_toggled(self, checked: bool) -> None:
+        self._settings.build_panel_enabled = checked
         self._on_change()
 
     def _jungler_sound_toggled(self, checked: bool) -> None:
@@ -141,8 +154,8 @@ class LolTray(QSystemTrayIcon):
 
 
 def build_tray(app, settings, cursor_lock, on_quit, on_change=lambda: None, on_calibrate=None,
-               on_move_objectives=None) -> LolTray:
-    tray = LolTray(settings, cursor_lock, on_quit, on_change, on_calibrate, on_move_objectives)
+               on_move_objectives=None, on_move_build_panel=None) -> LolTray:
+    tray = LolTray(settings, cursor_lock, on_quit, on_change, on_calibrate, on_move_objectives, on_move_build_panel)
     tray.setParent(app)
     tray.show()
     return tray

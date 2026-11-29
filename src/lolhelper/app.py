@@ -37,6 +37,8 @@ from .objective_tiles import ICON_URLS as OBJECTIVE_ICON_URLS
 from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, tiles_origin
 from .lane.controller import LaneController
 from .lane.hud import LaneHud
+from .build.controller import BuildController
+from .build.panel import BuildPanel
 from .overlay import AlertOverlay
 from .session import GameSession
 from .sound import AlertSound
@@ -250,18 +252,41 @@ def main(argv: list[str] | None = None) -> int:
         anchor = (*tiles_origin(client, settings.objective_tiles_bp), settings.objective_tile_px) if client else None
         lane.on_raw(session, now, lol_in_front=front, anchor=anchor)
         lane.tick(now)
+        builds.tick(session, client, now, front)
 
-    def lane_profile(champion_key: str):
-        """Main role and core items for the player's champion (background thread)."""
+    def main_role_build(champion_key: str):
+        """(main role, op.gg build for it) of the player's champion — background threads only."""
         if not static.version:
             static.load()
         cid = static.champion_id_for_key(champion_key)
         if cid is None:
-            return None, ()
+            return None, None
         stats = StatsService(cache / "stats", static.version, settings.stats_tier)
         position = stats.main_position(cid)
-        build = stats.build(cid, position) if position else None
+        return position, (stats.build(cid, position) if position else None)
+
+    def lane_profile(champion_key: str):
+        position, build = main_role_build(champion_key)
         return position, (build.core if build else ())
+
+    build_panel = BuildPanel()
+    builds = BuildController(settings, build_panel, static, img_store,
+                             base_build_loader=lambda key: main_role_build(key)[1])
+
+    def save_build_panel_position(bp: list[int]) -> None:
+        settings.build_panel_bp = bp
+        persist()
+
+    build_panel.moved.connect(save_build_panel_position)
+
+    def move_build_panel(on: bool) -> None:
+        builds.set_move_mode(on, lol_client_rect() or screen_rect())
+
+    def toggle_build_panel() -> None:
+        on = builds.toggle()
+        tray.sync()
+        persist()
+        overlay.show_alert(toggle_alert("BUILD PANEL", on), TOGGLE_FEEDBACK_MS)
 
     lane = LaneController(
         settings, LaneHud(), static, profile_loader=lane_profile,
@@ -271,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
-                      on_move_objectives=move_objectives)
+                      on_move_objectives=move_objectives, on_move_build_panel=move_build_panel)
 
     def toggle_cursor_lock() -> None:
         settings.cursor_lock_enabled = cursor_lock.toggle()
@@ -290,6 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         (settings.hotkey_cursor_lock, toggle_cursor_lock),
         (settings.hotkey_dragon, toggle_dragon),
         (settings.hotkey_calibrate, open_calibration),
+        (settings.hotkey_build_panel, toggle_build_panel),
     ):
         if not hotkeys.register(spec, callback):
             tray.showMessage(APP_NAME, f"Hotkey unavailable: {spec}", QSystemTrayIcon.MessageIcon.Warning, 4000)

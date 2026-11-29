@@ -94,3 +94,16 @@ def test_build_loaded_once_per_champion(static):
     for _ in range(3):
         tick(c, game())
     assert loads == ["LeeSin"]
+
+
+def test_move_mode_keeps_the_panel_up_even_when_lol_is_not_in_front(static):
+    c, panel, _, _ = make(static)
+    tick(c, game())
+    moves = []
+    panel.set_move_mode = moves.append
+    c.set_move_mode(True, (0, 0, 2000, 1000))
+    tick(c, game(), front=False)
+    assert moves == [True] and panel.calls[-1] == [6692, 3071, 6333]
+    c.set_move_mode(False, (0, 0, 2000, 1000))
+    tick(c, game(), front=False)
+    assert moves == [True, False] and panel.calls[-1] == []
