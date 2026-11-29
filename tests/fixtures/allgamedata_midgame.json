@@ -1,0 +1,55 @@
+{
+  "activePlayer": {
+    "championStats": {"currentHealth": 1450.0, "maxHealth": 1800.0, "resourceValue": 200.0, "resourceMax": 200.0, "moveSpeed": 390.0},
+    "currentGold": 1312.5,
+    "level": 9,
+    "riotId": "Cem#TR1",
+    "riotIdGameName": "Cem",
+    "summonerName": "Cem#TR1"
+  },
+  "allPlayers": [
+    {
+      "championName": "Lee Sin", "isBot": false, "isDead": false, "level": 9, "position": "JUNGLE",
+      "respawnTimer": 0.0, "riotId": "Cem#TR1", "riotIdGameName": "Cem", "summonerName": "Cem#TR1", "team": "ORDER",
+      "items": [{"itemID": 1103, "slot": 0, "count": 1}, {"itemID": 3047, "slot": 1, "count": 1}],
+      "summonerSpells": {
+        "summonerSpellOne": {"displayName": "Smite", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName"},
+        "summonerSpellTwo": {"displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"}
+      }
+    },
+    {
+      "championName": "Ahri", "isBot": false, "isDead": false, "level": 10, "position": "MIDDLE",
+      "respawnTimer": 0.0, "riotId": "Ali#TR1", "riotIdGameName": "Ali", "summonerName": "Ali#TR1", "team": "ORDER",
+      "items": [{"itemID": 6655, "slot": 0, "count": 1}],
+      "summonerSpells": {
+        "summonerSpellOne": {"displayName": "Flash", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"},
+        "summonerSpellTwo": {"displayName": "Ignite", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerDot_DisplayName"}
+      }
+    },
+    {
+      "championName": "Graves", "isBot": false, "isDead": false, "level": 9, "position": "JUNGLE",
+      "respawnTimer": 0.0, "riotId": "Veli#EUW", "riotIdGameName": "Veli", "summonerName": "Veli#EUW", "team": "CHAOS",
+      "items": [{"itemID": 1104, "slot": 0, "count": 1}],
+      "summonerSpells": {
+        "summonerSpellOne": {"displayName": "Çarp", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName"},
+        "summonerSpellTwo": {"displayName": "Sıçra", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"}
+      }
+    },
+    {
+      "championName": "Zed", "isBot": false, "isDead": true, "level": 10, "position": "MIDDLE",
+      "respawnTimer": 12.5, "riotId": "Ayse#TR1", "riotIdGameName": "Ayse", "summonerName": "Ayse#TR1", "team": "CHAOS",
+      "items": [{"itemID": 3142, "slot": 0, "count": 1}],
+      "summonerSpells": {
+        "summonerSpellOne": {"displayName": "Sıçra", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerFlash_DisplayName"},
+        "summonerSpellTwo": {"displayName": "Tutuştur", "rawDisplayName": "GeneratedTip_SummonerSpell_SummonerDot_DisplayName"}
+      }
+    }
+  ],
+  "events": {
+    "Events": [
+      {"EventID": 0, "EventName": "GameStart", "EventTime": 0.0},
+      {"EventID": 7, "EventName": "DragonKill", "EventTime": 612.3, "DragonType": "Fire", "Stolen": "False", "KillerName": "Veli", "Assisters": []}
+    ]
+  },
+  "gameData": {"gameMode": "CLASSIC", "gameTime": 700.0, "mapName": "Map11", "mapNumber": 11, "mapTerrain": "Default"}
+}

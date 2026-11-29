@@ -1,0 +1,53 @@
+from lolhelper.snapshot import parse_snapshot
+
+
+def test_parses_core_fields(midgame):
+    s = parse_snapshot(midgame)
+    assert s.game_time == 700.0 and s.current_gold == 1312.5
+    assert s.active_player.champion == "Lee Sin"
+    assert len(s.players) == 4
+
+
+def test_smite_detected_from_raw_name_in_turkish_client(midgame):
+    s = parse_snapshot(midgame)
+    graves = next(p for p in s.players if p.champion == "Graves")
+    ahri = next(p for p in s.players if p.champion == "Ahri")
+    assert graves.has_smite and not ahri.has_smite
+
+
+def test_team_of_matches_game_name_and_riot_id(midgame):
+    s = parse_snapshot(midgame)
+    assert s.team_of("Veli") == "CHAOS"
+    assert s.team_of("veli#euw") == "CHAOS"
+    assert s.team_of("Nobody") is None
+
+
+def test_supported_modes(midgame):
+    assert parse_snapshot(midgame).is_supported_mode
+    for mode, mapnum in [("ARAM", 12), ("CHERRY", 30), ("CLASSIC", 12), ("URF", 11)]:
+        midgame["gameData"].update(gameMode=mode, mapNumber=mapnum)
+        assert not parse_snapshot(midgame).is_supported_mode
+    midgame["gameData"].update(gameMode="PRACTICETOOL", mapNumber=11)
+    assert parse_snapshot(midgame).is_supported_mode
+
+
+def test_loading_screen_returns_none():
+    assert parse_snapshot({}) is None
+    assert parse_snapshot({"gameData": {"gameTime": 0}, "allPlayers": []}) is None
+
+
+def test_old_client_without_riot_id(midgame):
+    for p in midgame["allPlayers"]:
+        p.pop("riotId", None)
+        p.pop("riotIdGameName", None)
+    midgame["activePlayer"].pop("riotId", None)
+    midgame["activePlayer"]["summonerName"] = midgame["allPlayers"][0]["summonerName"]
+    assert parse_snapshot(midgame).active_player is not None
+
+
+def test_items_and_death_state(midgame):
+    s = parse_snapshot(midgame)
+    zed = next(p for p in s.players if p.champion == "Zed")
+    assert zed.is_dead and zed.respawn_timer == 12.5
+    assert zed.item_ids == (3142,)
+    assert s.events[-1].name == "DragonKill" and s.events[-1].data["KillerName"] == "Veli"
