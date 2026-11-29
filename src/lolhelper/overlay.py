@@ -15,7 +15,9 @@ COUNTDOWN_SCALE = 1.3
 OUTLINE_PX = 4
 
 
-class AlertOverlay(QWidget):
+class OverlayWindow(QWidget):
+    """Frameless, top-most, transparent window that never takes focus or input."""
+
     def __init__(self):
         super().__init__(
             None,
@@ -27,29 +29,12 @@ class AlertOverlay(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self._text: str | None = None
-        self._kind = "big"
         self._click_through_applied = False
-        self._timer = QTimer(self)
-        self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self._expire)
-
-    @property
-    def current_text(self) -> str | None:
-        return self._text
 
     def place_on(self, rect: tuple[int, int, int, int]) -> None:
         left, top, right, bottom = rect
         if (self.x(), self.y(), self.width(), self.height()) != (left, top, right - left, bottom - top):
             self.setGeometry(left, top, right - left, bottom - top)
-
-    def show_alert(self, alert: Alert, duration_ms: int) -> None:
-        self._text = alert.text
-        self._kind = alert.kind
-        self._timer.start(COUNTDOWN_MS if alert.kind == "countdown" else duration_ms)
-        if not self.isVisible():
-            self.show()
-        self.update()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -58,6 +43,43 @@ class AlertOverlay(QWidget):
 
             winutil.make_click_through(int(self.winId()))
             self._click_through_applied = True
+
+
+def draw_outlined_text(painter: QPainter, text: str, pixel_size: int, center_x: float, top_y: float,
+                       fill: QColor = QColor(255, 255, 255), outline_px: int = OUTLINE_PX) -> None:
+    """White text with a black outline, centred on center_x, its top at top_y."""
+    font = QFont("Segoe UI", weight=QFont.Weight.Black)
+    font.setPixelSize(max(8, pixel_size))
+    path = QPainterPath()
+    path.addText(QPointF(0, 0), font, text)
+    box = path.boundingRect()
+    path.translate(center_x - box.width() / 2 - box.left(), top_y - box.top())
+    painter.setPen(QPen(QColor(0, 0, 0, 230), outline_px * 2, Qt.PenStyle.SolidLine,
+                        Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    painter.drawPath(path)
+    painter.fillPath(path, fill)
+
+
+class AlertOverlay(OverlayWindow):
+    def __init__(self):
+        super().__init__()
+        self._text: str | None = None
+        self._kind = "big"
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._expire)
+
+    @property
+    def current_text(self) -> str | None:
+        return self._text
+
+    def show_alert(self, alert: Alert, duration_ms: int) -> None:
+        self._text = alert.text
+        self._kind = alert.kind
+        self._timer.start(COUNTDOWN_MS if alert.kind == "countdown" else duration_ms)
+        if not self.isVisible():
+            self.show()
+        self.update()
 
     def _expire(self) -> None:
         self._text = None
@@ -69,13 +91,6 @@ class AlertOverlay(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         scale = COUNTDOWN_SCALE if self._kind == "countdown" else 1.0
-        font = QFont("Segoe UI", weight=QFont.Weight.Black)
-        font.setPixelSize(max(12, int(self.height() * FONT_HEIGHT * scale)))
-        path = QPainterPath()
-        path.addText(QPointF(0, 0), font, self._text)
-        box = path.boundingRect()
-        path.translate((self.width() - box.width()) / 2 - box.left(), self.height() * TEXT_Y - box.top())
-        painter.setPen(QPen(QColor(0, 0, 0, 230), OUTLINE_PX * 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.drawPath(path)
-        painter.fillPath(path, QColor(255, 255, 255))
+        size = max(12, int(self.height() * FONT_HEIGHT * scale))
+        draw_outlined_text(painter, self._text, size, self.width() / 2, self.height() * TEXT_Y)
         painter.end()

@@ -1,0 +1,65 @@
+"""Draws the enemy jungler's last-seen spot and reach on top of the real minimap."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QPointF
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen
+
+from ..overlay import OverlayWindow, draw_outlined_text
+from .geometry import MinimapGeometry
+from .tracker import JunglerView
+
+REACH_FILL = QColor(230, 40, 40, 50)
+REACH_EDGE = QColor(230, 40, 40, 200)
+MARKER = QColor(255, 60, 60, 255)
+TEXT_UNKNOWN = "JUNGLER ?"
+TEXT_DEAD = "JUNGLER ÖLÜ"
+
+
+class MinimapOverlay(OverlayWindow):
+    def __init__(self):
+        super().__init__()
+        self._geom: MinimapGeometry | None = None
+        self._view: JunglerView | None = None
+
+    @property
+    def current_view(self) -> JunglerView | None:
+        return self._view
+
+    def set_geometry(self, geom: MinimapGeometry | None) -> None:
+        self._geom = geom
+        if geom is None:
+            self.hide()
+            return
+        self.place_on(geom.rect)
+        if not self.isVisible():
+            self.show()
+        self.update()
+
+    def set_view(self, view: JunglerView | None) -> None:
+        if view != self._view:
+            self._view = view
+            self.update()
+
+    def paintEvent(self, event):
+        g, v = self._geom, self._view
+        if g is None or v is None or v.status in ("never", "visible"):
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r_icon = g.icon_radius
+        if v.status in ("unknown", "dead"):
+            text = TEXT_UNKNOWN if v.status == "unknown" else TEXT_DEAD
+            draw_outlined_text(painter, text, r_icon, self.width() / 2, 4, fill=MARKER, outline_px=2)
+        elif v.status == "seen" and v.pos is not None:
+            cx, cy = g.map_to_px(*v.pos)
+            reach_px = g.units_to_px(v.reach)
+            painter.setPen(QPen(REACH_EDGE, 2))
+            painter.setBrush(QBrush(REACH_FILL))
+            painter.drawEllipse(QPointF(cx, cy), reach_px, reach_px)
+            painter.setBrush(QBrush())
+            painter.setPen(QPen(MARKER, 3))
+            painter.drawEllipse(QPointF(cx, cy), r_icon, r_icon)
+            draw_outlined_text(painter, f"{int(v.seconds_ago)} sn", r_icon, cx, cy - r_icon * 2.2,
+                               fill=MARKER, outline_px=2)
+        painter.end()
