@@ -1,0 +1,94 @@
+"""Thin ctypes wrappers over the Win32 calls the app needs.
+
+Nothing here touches the game process: we only look up its window, read its
+rectangle, and use system-wide cursor/window APIs.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+
+Rect = tuple[int, int, int, int]  # left, top, right, bottom (screen pixels)
+
+_user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+_user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+_user32.FindWindowW.restype = wintypes.HWND
+_user32.IsIconic.argtypes = [wintypes.HWND]
+_user32.IsIconic.restype = wintypes.BOOL
+_user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+_user32.GetClientRect.restype = wintypes.BOOL
+_user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
+_user32.ClientToScreen.restype = wintypes.BOOL
+_user32.GetForegroundWindow.argtypes = []
+_user32.GetForegroundWindow.restype = wintypes.HWND
+_user32.ClipCursor.argtypes = [ctypes.POINTER(wintypes.RECT)]
+_user32.ClipCursor.restype = wintypes.BOOL
+_user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+_user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+_user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+_user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+_user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+_user32.RegisterHotKey.restype = wintypes.BOOL
+_user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+_user32.UnregisterHotKey.restype = wintypes.BOOL
+
+GWL_EXSTYLE = -20
+WS_EX_LAYERED = 0x00080000
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_NOACTIVATE = 0x08000000
+WS_EX_TOOLWINDOW = 0x00000080
+DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+
+LOL_WINDOW_CLASS = "RiotWindowClass"
+LOL_WINDOW_TITLE = "League of Legends (TM) Client"
+
+
+def enable_dpi_awareness() -> None:
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(
+            ctypes.c_void_p(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+        )
+    except (AttributeError, OSError):
+        pass
+
+
+def find_lol_window() -> int | None:
+    hwnd = _user32.FindWindowW(LOL_WINDOW_CLASS, None) or _user32.FindWindowW(None, LOL_WINDOW_TITLE)
+    if not hwnd or _user32.IsIconic(hwnd):
+        return None
+    return int(hwnd)
+
+
+def get_client_rect(hwnd: int) -> Rect:
+    rc = wintypes.RECT()
+    _user32.GetClientRect(hwnd, ctypes.byref(rc))
+    origin = wintypes.POINT(0, 0)
+    _user32.ClientToScreen(hwnd, ctypes.byref(origin))
+    return (origin.x, origin.y, origin.x + rc.right, origin.y + rc.bottom)
+
+
+def foreground_window() -> int:
+    return int(_user32.GetForegroundWindow() or 0)
+
+
+def clip_cursor(rect: Rect | None) -> None:
+    if rect is None:
+        _user32.ClipCursor(None)
+        return
+    _user32.ClipCursor(ctypes.byref(wintypes.RECT(*rect)))
+
+
+def make_click_through(hwnd: int) -> None:
+    style = _user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+    style |= WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+    _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style)
+
+
+def register_hotkey(id: int, mods: int, vk: int) -> bool:
+    return bool(_user32.RegisterHotKey(None, id, mods, vk))
+
+
+def unregister_hotkey(id: int) -> None:
+    _user32.UnregisterHotKey(None, id)

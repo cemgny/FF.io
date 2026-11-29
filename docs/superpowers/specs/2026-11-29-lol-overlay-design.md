@@ -166,6 +166,15 @@ Oyun açık değilken uygulama sessizce bekler; maç başlayınca kendiliğinden
 - Birleştirilen bilgiler: dalga konumu, karşı laner görünür mü, düşman jungler'ın ulaşılabilir alanı kendi konumunu kapsıyor mu.
 - Çıktı: **PUSH GÜVENLİ / RİSKLİ / BİLİNMİYOR**. Görüş yoksa "bilinmiyor". Tahmin olduğu açıkça belirtilir.
 
+### 7.7b Minion dalgası sayacı *(2026-11-29'da eklendi; lane planında yapılacak)*
+
+- Minion dalgaları oyun süresine bağlı sabit aralıklarla çıkar (ilk dalga ve aralık ayar dosyasında sabit; yapan kişi güncel yama değerlerini doğrular — şu an bilinen: her 30 sn'de bir dalga, top tipi dalga her 3. dalgada). Bu yüzden **ekran okumadan, yalnızca `gameTime` ile** hesaplanır.
+- Her koridor için "sıradaki dalga kendi kulene / koridorun ortasına **X sn** içinde gelir" sayacı. Koridor uzunluğu farklı olduğundan (mid kısa) yürüme süreleri koridor başına sabittir.
+- Back/push göstergesini besler:
+  - **Back zamanlaması:** recall (8 sn) + üsten koridora yürüme süresi, sıradaki dalganın kuleye varış süresinden kısaysa → "ŞİMDİ BACK AT, dalgaya yetişirsin". Değilse → "dalgayı kuleye ittir, sonra back".
+  - **Cannon dalgası** yaklaşıyorsa ayrıca belirtilir (genelde kaçırılmaması istenir).
+- Sayaç her zaman ekranda küçük bir satırdır; büyük uyarı değildir.
+
 ### 7.8 Ejderha sayacı
 
 - İlk ejderha 5:00'te doğar; kesildikten 5:00 sonra yeniden doğar. Elder ve diğer süreler yamaya göre değişebileceği için ayar dosyasında sabit olarak tutulur; yapan kişi güncel değerleri doğrular.
