@@ -1,0 +1,134 @@
+import json
+from pathlib import Path
+
+from lolhelper.champselect.controller import ChampSelectController
+from lolhelper.champselect.ddragon import Champion
+from lolhelper.config import Settings
+from tests.test_importer import BUILD, FakeLcu, pages
+
+FIX = Path(__file__).parent / "fixtures" / "lcu"
+SESSION = json.loads((FIX / "session_pick.json").read_text(encoding="utf-8"))
+ITEMSETS = json.loads((FIX / "itemsets.json").read_text(encoding="utf-8"))
+
+
+class FakePanel:
+    def __init__(self):
+        self.views, self.hidden, self.visible = [], 0, False
+
+    def show_view(self, view, names, choices, status):
+        self.views.append((view, choices, status))
+
+    def show(self):
+        self.visible = True
+
+    def hide(self):
+        self.visible = False
+        self.hidden += 1
+
+
+class FakeStats:
+    def __init__(self):
+        self.builds = 0
+
+    def role_rate(self, cid, pos):
+        return 0.9 if cid == 104 else 0.0
+
+    def main_position(self, cid):
+        return "JUNGLE"
+
+    def counters_against(self, enemy, pos, limit=5):
+        return []
+
+    def build(self, cid, pos):
+        self.builds += 1
+        return BUILD
+
+
+class FakeStatic:
+    version = "16.23.1"
+
+    def load(self):
+        return True
+
+    def champion(self, cid):
+        return Champion(64, "LeeSin", "Lee Sin") if cid == 64 else None
+
+
+def make(settings=None, lcu=None):
+    s = settings or Settings()
+    saved = []
+    stats = FakeStats()
+    lcu = lcu or FakeLcu({
+        ("GET", "/lol-perks/v1/pages"): pages(),
+        ("GET", "/lol-item-sets/v1/item-sets/222/sets"): (200, ITEMSETS),
+    })
+    panel = FakePanel()
+    c = ChampSelectController(s, lambda: saved.append(s.rune_page_id), lcu, FakeStatic(), lambda v: stats, panel,
+                              run_async=lambda fn: fn(), place=lambda p: None)
+    return c, s, panel, lcu, stats, saved
+
+
+def test_panel_shown_in_champ_select_and_hidden_after():
+    c, _, panel, _, _, _ = make()
+    c.on_lcu("ChampSelect", SESSION)
+    assert panel.visible and panel.views[-1][0].build == BUILD and panel.views[-1][0].enemy_laner == 104
+    c.on_lcu("InProgress", None)
+    assert not panel.visible
+
+
+def test_same_state_not_recomputed():
+    c, _, _, _, stats, _ = make()
+    c.on_lcu("ChampSelect", SESSION)
+    c.on_lcu("ChampSelect", json.loads(json.dumps(SESSION)))
+    assert stats.builds == 1
+
+
+def test_disabled_setting_hides_panel():
+    c, _, panel, _, _, _ = make(Settings(champ_select_enabled=False))
+    c.on_lcu("ChampSelect", SESSION)
+    assert not panel.visible and panel.views == []
+
+
+def test_import_without_page_shows_chooser_then_imports_after_choice():
+    c, s, panel, lcu, _, saved = make()
+    c.on_lcu("ChampSelect", SESSION)
+    c.on_import_all()
+    view, choices, status = panel.views[-1]
+    assert choices == [(101, "Ana sayfa"), (102, "Orman"), (103, "Destek")]
+    assert [m for m, _, _ in lcu.calls if m != "GET"] == []  # nothing written before the user chose
+    c.on_page_chosen(102)
+    assert s.rune_page_id == 102 and saved[-1] == 102
+    writes = [(m, p) for m, p, _ in lcu.calls if m != "GET"]
+    assert ("PUT", "/lol-perks/v1/pages/102") in writes
+    assert ("PATCH", "/lol-champ-select/v1/session/my-selection") in writes
+    assert ("PUT", "/lol-item-sets/v1/item-sets/222/sets") in writes
+    assert panel.views[-1][1] is None
+    assert panel.views[-1][2] == "Rünler yüklendi · Spell'ler ayarlandı · Item seti yüklendi"
+
+
+def test_import_saves_new_page_id():
+    lcu = FakeLcu({
+        ("GET", "/lol-perks/v1/pages"): pages(),
+        ("PUT", "/lol-perks/v1/pages/102"): (400, None),
+        ("POST", "/lol-perks/v1/pages"): (200, {"id": 555}),
+        ("GET", "/lol-item-sets/v1/item-sets/222/sets"): (200, ITEMSETS),
+    })
+    c, s, _, _, _, saved = make(Settings(rune_page_id=102), lcu)
+    c.on_lcu("ChampSelect", SESSION)
+    c.on_import_all()
+    assert s.rune_page_id == 555 and saved[-1] == 555
+
+
+def test_deleted_dedicated_page_asks_again():
+    c, s, panel, lcu, _, _ = make(Settings(rune_page_id=777))
+    c.on_lcu("ChampSelect", SESSION)
+    c.on_import_all()
+    assert s.rune_page_id == 0
+    assert panel.views[-1][1] == [(101, "Ana sayfa"), (102, "Orman"), (103, "Destek")]
+    assert not any(m == "PUT" and "pages" in p for m, p, _ in lcu.calls)
+
+
+def test_import_ignored_without_build():
+    c, _, panel, lcu, _, _ = make()
+    c.on_import_all()
+    assert lcu.calls == [] and panel.views == []

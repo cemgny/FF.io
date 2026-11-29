@@ -38,6 +38,8 @@ class LolTray(QSystemTrayIcon):
         self.cursor_action = QAction("İmleç kilidi", menu, checkable=True)
         self.dragon_action = QAction("Ejderha uyarıları", menu, checkable=True)
         self.jungler_action = QAction("Jungler takibi", menu, checkable=True)
+        self.champ_action = QAction("Champion select", menu, checkable=True)
+        self.champ_action.toggled.connect(self._champ_toggled)
         calibrate_action = QAction("Minimap kalibrasyonu", menu)
         quit_action = QAction("Çıkış", menu)
         self.cursor_action.toggled.connect(self._cursor_toggled)
@@ -49,6 +51,7 @@ class LolTray(QSystemTrayIcon):
         menu.addAction(self.cursor_action)
         menu.addAction(self.dragon_action)
         menu.addAction(self.jungler_action)
+        menu.addAction(self.champ_action)
         menu.addSeparator()
         menu.addAction(calibrate_action)
         menu.addSeparator()
@@ -64,6 +67,7 @@ class LolTray(QSystemTrayIcon):
             (self.cursor_action, self._cursor_lock.enabled),
             (self.dragon_action, self._settings.dragon_alerts_enabled),
             (self.jungler_action, self._settings.minimap_tracking_enabled),
+            (self.champ_action, self._settings.champ_select_enabled),
         ):
             action.blockSignals(True)
             action.setChecked(value)
@@ -80,6 +84,10 @@ class LolTray(QSystemTrayIcon):
 
     def _dragon_toggled(self, checked: bool) -> None:
         self._settings.dragon_alerts_enabled = checked
+        self._on_change()
+
+    def _champ_toggled(self, checked: bool) -> None:
+        self._settings.champ_select_enabled = checked
         self._on_change()
 
     def _jungler_toggled(self, checked: bool) -> None:

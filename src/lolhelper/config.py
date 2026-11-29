@@ -37,6 +37,10 @@ class Settings:
     jungler_unknown_fraction: float = 0.5
     minimap_tracking_enabled: bool = True
     hotkey_calibrate: str = "ctrl+alt+m"
+    rune_page_id: int = 0
+    stats_tier: str = "emerald_plus"
+    champ_select_enabled: bool = True
+    league_dir: str = ""
 
 
 # Largest sensible value per numeric field.
@@ -49,6 +53,7 @@ _MAXIMUMS: dict[str, float] = {
 # Smallest sensible value per numeric field; anything lower falls back to the default.
 _MINIMUMS: dict[str, float] = {
     "minimap_rect_bp": 0,
+    "rune_page_id": 0,
     "vision_fps": 1,
     "jungler_speed": 100,
     "jungler_unknown_fraction": 0.05,

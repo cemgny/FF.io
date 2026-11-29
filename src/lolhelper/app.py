@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QThread, QTimer, Signal
+from PySide6.QtCore import QPoint, QThread, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from . import winutil
@@ -20,6 +20,11 @@ from .config import SettingsStore, settings_path
 from .cursorlock import CursorLock
 from .dragon import Alert
 from .hotkeys import HotkeyManager
+from .champselect.controller import ChampSelectController
+from .champselect.ddragon import StaticData
+from .champselect.lcu import LcuClient, LcuWorker, find_lockfile
+from .champselect.panel import ChampSelectPanel
+from .champselect.stats import StatsService
 from .liveclient import LiveClientSource, ReplaySource, SnapshotSource
 from .minimap.calibrate import CalibrationWindow
 from .minimap.controller import MinimapController
@@ -123,6 +128,32 @@ def main(argv: list[str] | None = None) -> int:
     calibration: dict[str, CalibrationWindow | None] = {"window": None}
     calibration_offered = {"done": False}
 
+    lcu = LcuClient(locate=lambda: find_lockfile(settings.league_dir))
+    lcu_worker = LcuWorker(lcu)
+    champ_panel = ChampSelectPanel()
+    cache = settings_path().parent / "cache"
+
+    def place_champ_panel(panel) -> None:
+        hwnd = winutil.find_client_window()
+        if hwnd:
+            rect = winutil.get_client_rect(hwnd)
+            screen = app.screenAt(QPoint(rect[0] + 10, rect[1] + 10)) or app.primaryScreen()
+        else:  # client not found: top-right corner of the main screen
+            screen = app.primaryScreen()
+            g = screen.geometry()
+            rect = (g.x(), g.y() + 80, g.x() + g.width(), g.y() + g.height())
+        g = screen.geometry()
+        panel.place_beside(rect, (g.x(), g.y(), g.x() + g.width(), g.y() + g.height()))
+
+    champ = ChampSelectController(
+        settings, persist, lcu, StaticData(cache / "ddragon"),
+        lambda version: StatsService(cache / "stats", version, settings.stats_tier),
+        champ_panel, place=place_champ_panel,
+    )
+    lcu_worker.changed.connect(champ.on_lcu)
+    champ_panel.import_all.connect(champ.on_import_all)
+    champ_panel.page_chosen.connect(champ.on_page_chosen)
+
     cursor_timer = QTimer()
     minimap_timer = QTimer()
 
@@ -133,8 +164,10 @@ def main(argv: list[str] | None = None) -> int:
             minimap_timer.stop,
             poller.stop,
             vision.stop,
+            lcu_worker.stop,
             lambda: poller.wait(2000),
             lambda: vision.wait(2000),
+            lambda: lcu_worker.wait(3000),
             hotkeys.unregister_all,
             persist,
             app.quit,
@@ -220,5 +253,6 @@ def main(argv: list[str] | None = None) -> int:
 
     poller.start()
     vision.start()
+    lcu_worker.start()
     log.info("LoL Helper çalışıyor (%s)", f"replay: {args.replay}" if args.replay else "canlı")
     return app.exec()
