@@ -18,6 +18,7 @@ from .state import MissTracker, back_advice, lane_of_position, my_lane, push_rea
 POSITION_LABEL = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "SUP"}
 
 LANER_STALE_S = 5.0
+MINIONS_FRESH_S = 2.0  # no fresh minion frame (tracking off, game hidden): no push read
 
 
 def _start_thread(fn) -> None:
@@ -50,6 +51,7 @@ class LaneController(QObject):
         self._main_position: str | None = None
         self._core: tuple[int, ...] = ()
         self._minions: list = []
+        self._minions_at = -1e9
         self._enemy_seen: dict[str, float] = {}
         self._miss = MissTracker(min_unseen_s=self._s.miss_unseen_s)
 
@@ -83,6 +85,7 @@ class LaneController(QObject):
 
     def on_minions(self, t: float, dots: list) -> None:
         self._minions = list(dots)
+        self._minions_at = t
 
     def on_sightings(self, t: float, sightings: list) -> None:
         if self._session is None or self._session.snapshot is None or not self._front:
@@ -138,7 +141,8 @@ class LaneController(QObject):
         seen = [clock - self._enemy_seen[k] for k in laners if k in self._enemy_seen]
         laner_seen_ago = min(seen) if seen else None
         jungler = self._jungler_view(clock)
-        push = push_read(self._minions, lane, me.team, laner_seen_ago, jungler)
+        minions = self._minions if now - self._minions_at <= MINIONS_FRESH_S else []
+        push = push_read(minions, lane, me.team, laner_seen_ago, jungler)
         buy = next_purchase(self._core, me.item_ids, snap.current_gold, self._static) if self._core else None
         threats = (jungler is None or getattr(jungler, "status", "never") in ("unknown", "never")
                    or laner_seen_ago is None or laner_seen_ago > LANER_STALE_S)

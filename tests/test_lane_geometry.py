@@ -25,3 +25,8 @@ def test_lane_of():
     assert lane_of((1100.0, 8000.0)) == "TOP"
     assert lane_of((13700.0, 5000.0)) == "BOT"
     assert lane_of((6000.0, 6100.0)) == "MID"
+
+
+def test_inner_corner_of_bot_lane_is_bot():
+    assert lane_of((12066.0, 2290.0)) == "BOT"   # where the enemy support stood in the real frames
+    assert lane_of((9866.0, 4414.0)) is None     # dragon pit is not a lane

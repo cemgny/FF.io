@@ -13,6 +13,19 @@ DOT_AREA = 30.0      # px² of one dot on a 435 px minimap (scaled with the mini
 REF_SIZE = 435.0
 DOT_MIN, DOT_MAX = 4.0, 9.0   # px size of one dot on a 435 px minimap
 ROW_MAX = 60.0               # touching dots in a row merge into one blob up to this long
+# Towers, inhibitors and nexuses (map units). Their icons have small parts that look like minion dots,
+# especially on small minimaps, so nothing within STRUCTURE_RADIUS of them counts as a minion.
+STRUCTURES = [
+    # ORDER: top / mid / bot turrets (outer, inner, inhibitor), nexus turrets, inhibitors, nexus
+    (981, 10441), (1512, 6699), (1169, 4287), (5846, 6396), (5048, 4812), (3651, 3696),
+    (10504, 1029), (6919, 1483), (4281, 1253), (1748, 2270), (2177, 1807),
+    (1171, 3571), (3203, 3208), (3452, 1236), (1551, 1659),
+    # CHAOS
+    (4318, 13875), (7943, 13411), (10481, 13650), (8955, 8510), (9767, 10113), (11134, 11207),
+    (13866, 4505), (13327, 8226), (13624, 10572), (12611, 13084), (13052, 12612),
+    (11261, 13676), (11598, 11667), (13604, 11316), (13175, 12920),
+]
+STRUCTURE_RADIUS = 550.0
 
 
 @dataclass(frozen=True)
@@ -64,7 +77,10 @@ def find_minions(img: np.ndarray, geom: MinimapGeometry, ally_team: str,
                 cy = y + (h * f if h > w else h / 2)
                 if any((cx - ex) ** 2 + (cy - ey) ** 2 <= r * r for ex, ey, r in keep_out):
                     continue
-                out.append(MinionDot(geom.px_to_map(cx, cy), team))
+                mx, my = geom.px_to_map(cx, cy)
+                if any((mx - sx) ** 2 + (my - sy) ** 2 <= STRUCTURE_RADIUS ** 2 for sx, sy in STRUCTURES):
+                    continue
+                out.append(MinionDot((mx, my), team))
     return out
 
 

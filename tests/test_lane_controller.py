@@ -159,3 +159,12 @@ def test_re_enabling_miss_alerts_does_not_burst():
     session.on_raw(game(t=316.0), now=116.0)
     c.on_sightings(116.0, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
     assert alerts == []   # it went missing while alerts were off: no stale alert on re-enable
+
+
+def test_old_minion_frames_are_not_used():
+    c, hud, _, _ = make(jungler=JunglerView("dead", "Graves", None, 0, 0))
+    feed(c, game(), now=10.0)
+    c.on_sightings(10.0, [Sighting("Zed", "CHAOS", MID(0.55), 0.95)])
+    c.on_minions(10.0, [MinionDot(MID(0.7), "ORDER")])
+    c.tick(14.0)                                   # 4 s without fresh minion data
+    assert hud.views[-1].push is None

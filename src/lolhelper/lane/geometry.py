@@ -9,7 +9,7 @@ LANES: dict[str, list[tuple[float, float]]] = {
     "MID": [(2300.0, 2300.0), (12500.0, 12500.0)],
     "BOT": [(2600.0, 1100.0), (13700.0, 1100.0), (13700.0, 12200.0)],
 }
-MAX_LANE_DIST = 1100.0
+MAX_LANE_DIST = 1500.0  # lanes are wide, widest at the inner corners of the side lanes
 
 
 def _project(poly: list[tuple[float, float]], p: tuple[float, float]) -> tuple[float, float]:
