@@ -54,3 +54,34 @@ def test_unknown_ids_have_fallback_names(tmp_path):
 
 def test_nothing_available_returns_false(tmp_path):
     assert StaticData(tmp_path, fetch=FakeFetch(offline=True)).load() is False
+
+
+def test_spell_names_and_icons_from_summoner_json(tmp_path):
+    s = StaticData(tmp_path, fetch=FakeFetch())
+    s.load()
+    assert s.spell_name(4) == "Flash" and s.spell_name(11) == "Smite" and s.spell_name(999) == "#999"
+    assert s.spell_icon_url(4) == "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/SummonerFlash.png"
+
+
+def test_icon_urls(tmp_path):
+    s = StaticData(tmp_path, fetch=FakeFetch())
+    s.load()
+    assert s.champion_icon_url(64) == "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/LeeSin.png"
+    assert s.item_icon_url(3071) == "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3071.png"
+    assert s.rune_icon_url(8010).startswith("https://ddragon.leagueoflegends.com/cdn/img/perk-images/")
+    assert s.rune_icon_url(8000).endswith("Precision.png")
+    assert s.shard_icon_url(5008).endswith("/statmods/statmodsadaptiveforceicon.png")
+    assert s.champion_icon_url(99999) is None and s.rune_icon_url(1) is None
+
+
+def test_abilities_loaded_per_champion_and_cached(tmp_path):
+    f = FakeFetch()
+    s = StaticData(tmp_path, fetch=f)
+    s.load()
+    q, w, e = (s.ability("LeeSin", k) for k in "QWE")
+    assert q[0] == "Sonic Wave / Resonating Strike" and q[1].endswith("/img/spell/LeeSinQOne.png")
+    assert e[1].endswith("LeeSinEOne.png")
+    n = len(f.calls)
+    s.ability("LeeSin", "R")
+    assert len(f.calls) == n
+    assert s.ability("Nobody", "Q") is None

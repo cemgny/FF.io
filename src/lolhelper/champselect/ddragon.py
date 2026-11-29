@@ -16,7 +16,12 @@ log = logging.getLogger(__name__)
 BASE = "https://ddragon.leagueoflegends.com"
 VERSIONS_URL = f"{BASE}/api/versions.json"
 DATA_URL = BASE + "/cdn/{version}/data/en_US/{file}"
-FILES = ("champion.json", "item.json", "runesReforged.json")
+FILES = ("champion.json", "item.json", "runesReforged.json", "summoner.json")
+IMG = BASE + "/cdn/{version}/img"
+RUNE_IMG = BASE + "/cdn/img/"
+SHARD_IMG = "https://raw.communitydragon.org/latest/game/assets/perks/statmods/{name}.png"
+CHAMPION_URL = BASE + "/cdn/{version}/data/en_US/champion/{key}.json"
+ABILITY_SLOTS = {"Q": 0, "W": 1, "E": 2, "R": 3}
 USER_AGENT = "feeder.io"
 
 # Stat shards are not in runesReforged.json.
@@ -28,6 +33,15 @@ STAT_SHARDS = {
     5010: "Move Speed",
     5011: "Health",
     5013: "Tenacity and Slow Resist",
+}
+STAT_SHARD_ICONS = {
+    5001: "statmodshealthscalingicon",
+    5005: "statmodsattackspeedicon",
+    5007: "statmodscdrscalingicon",
+    5008: "statmodsadaptiveforceicon",
+    5010: "statmodsmovementspeedicon",
+    5011: "statmodshealthplusicon",
+    5013: "statmodstenacityicon",
 }
 
 
@@ -69,6 +83,9 @@ class StaticData:
         self._champions: dict[int, Champion] = {}
         self._items: dict[int, str] = {}
         self._runes: dict[int, str] = {}
+        self._rune_icons: dict[int, str] = {}
+        self._spells: dict[int, tuple[str, str]] = {}
+        self._abilities: dict[str, list[tuple[str, str]] | None] = {}
 
     def load(self) -> bool:
         candidates: list[str] = []
@@ -107,18 +124,25 @@ class StaticData:
             out.append(data)
         return out
 
-    def _parse(self, champions: bytes, items: bytes, runes: bytes) -> None:
+    def _parse(self, champions: bytes, items: bytes, runes: bytes, summoner: bytes) -> None:
         self._champions = {}
         for c in json.loads(champions).get("data", {}).values():
             cid = int(c["key"])
             self._champions[cid] = Champion(cid, c["id"], c["name"])
         self._items = {int(k): v.get("name", "") for k, v in json.loads(items).get("data", {}).items() if k.isdigit()}
-        self._runes = {}
+        self._runes, self._rune_icons = {}, {}
         for style in json.loads(runes):
             self._runes[style["id"]] = style["name"]
+            self._rune_icons[style["id"]] = style.get("icon", "")
             for slot in style.get("slots", []):
                 for rune in slot.get("runes", []):
                     self._runes[rune["id"]] = rune["name"]
+                    self._rune_icons[rune["id"]] = rune.get("icon", "")
+        self._spells = {}
+        for spell in json.loads(summoner).get("data", {}).values():
+            if str(spell.get("key", "")).isdigit():
+                self._spells.setdefault(int(spell["key"]), (spell["name"], spell["image"]["full"]))
+        self._abilities = {}
 
     def champion(self, id: int) -> Champion | None:
         return self._champions.get(id)
@@ -135,3 +159,51 @@ class StaticData:
 
     def stat_shard_name(self, id: int) -> str:
         return STAT_SHARDS.get(id, f"#{id}")
+
+    # ---- names / icons for the panel -------------------------------------------------------
+    def spell_name(self, id: int) -> str:
+        s = self._spells.get(id)
+        return s[0] if s else f"#{id}"
+
+    def spell_icon_url(self, id: int) -> str | None:
+        s = self._spells.get(id)
+        return f"{IMG.format(version=self.version)}/spell/{s[1]}" if s else None
+
+    def champion_icon_url(self, id: int) -> str | None:
+        c = self._champions.get(id)
+        return f"{IMG.format(version=self.version)}/champion/{c.key}.png" if c else None
+
+    def item_icon_url(self, id: int) -> str | None:
+        return f"{IMG.format(version=self.version)}/item/{id}.png" if id in self._items else None
+
+    def rune_icon_url(self, id: int) -> str | None:
+        icon = self._rune_icons.get(id)
+        return RUNE_IMG + icon if icon else None
+
+    def shard_icon_url(self, id: int) -> str | None:
+        name = STAT_SHARD_ICONS.get(id)
+        return SHARD_IMG.format(name=name) if name else None
+
+    def ability(self, champion_key: str, slot: str) -> tuple[str, str] | None:
+        """(name, icon url) of a champion's Q/W/E/R, from its per-champion file (cached on disk)."""
+        if champion_key not in self._abilities:
+            self._abilities[champion_key] = self._load_abilities(champion_key)
+        spells = self._abilities[champion_key]
+        idx = ABILITY_SLOTS.get(slot.upper())
+        if not spells or idx is None or idx >= len(spells):
+            return None
+        return spells[idx]
+
+    def _load_abilities(self, key: str) -> list[tuple[str, str]] | None:
+        path = self._dir / self.version / "champion" / f"{key}.json"
+        data = path.read_bytes() if path.exists() else self._fetch(CHAMPION_URL.format(version=self.version, key=key))
+        try:
+            champ = json.loads(data)["data"][key] if data else None
+        except (ValueError, KeyError, TypeError):
+            return None
+        if champ is None:
+            return None
+        if not path.exists():
+            _write_atomic(path, data)
+        img = IMG.format(version=self.version)
+        return [(s["name"], f"{img}/spell/{s['image']['full']}") for s in champ.get("spells", [])]
