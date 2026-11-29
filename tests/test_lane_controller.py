@@ -224,3 +224,55 @@ def test_profile_uses_the_real_position_from_the_game():
     assert calls == [("ChampA1", "ADC")]
     feed(c, game(position=""), now=11.0)       # Practice Tool: no position → main role
     assert calls[-1] == ("ChampA1", None)
+
+
+class FakeDots:
+    def __init__(self):
+        self.states, self.placed = [], []
+
+    def set_states(self, s):
+        self.states.append(s)
+
+    def place_beside(self, pos, px, client, beside_tiles):
+        self.placed.append((pos, px, beside_tiles))
+
+
+def make_with_dots(settings=None, jungler=None):
+    s = settings or Settings()
+    dots = FakeDots()
+    c = LaneController(
+        s, FakeHud(), FakeStatic(),
+        profile_loader=lambda key, position: ("MID", (3071,)),
+        jungler_view=lambda clock: jungler,
+        show_alert=lambda a: None, play_sound=lambda a: None, run_async=lambda fn: fn(), dots=dots,
+    )
+    return c, dots
+
+
+def test_status_dots_for_every_role_even_as_jungler():
+    c, dots = make_with_dots(jungler=JunglerView("seen", "Graves", (7000.0, 7000.0), 3.0, 1140.0))
+    feed(c, game(position="JUNGLE", t=300.0), now=100.0)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95)])
+    c.tick(100.2)
+    assert dots.states[-1] == (("TOP", "none"), ("JNG", "ok"), ("MID", "ok"), ("BOT", "none"), ("SUP", "none"))
+    assert dots.placed[-1] == ((1000, 800), 44, True)
+
+
+def test_status_dot_is_red_when_the_enemy_is_dead():
+    c, dots = make_with_dots()
+    r = game(t=300.0)
+    r["allPlayers"][5]["isDead"] = True
+    feed(c, r, now=100.0)
+    c.tick(100.0)
+    assert dict(dots.states[-1])["MID"] == "dead"
+
+
+def test_status_dots_hidden_when_off_or_alt_tabbed():
+    c, dots = make_with_dots(Settings(lane_dots_enabled=False))
+    feed(c, game(t=300.0), now=100.0)
+    c.tick(100.0)
+    assert dots.states[-1] is None
+    c, dots = make_with_dots()
+    feed(c, game(t=300.0), now=100.0, front=False)
+    c.tick(100.0)
+    assert dots.states[-1] is None

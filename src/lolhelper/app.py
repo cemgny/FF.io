@@ -36,6 +36,7 @@ from .minimap.worker import VisionWorker
 from .objective_tiles import ICON_URLS as OBJECTIVE_ICON_URLS
 from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, tile_size, tiles_origin
 from .lane.controller import LaneController
+from .lane.dots import LaneDots
 from .lane.hud import LaneHud
 from .build.controller import BuildController
 from .build.panel import BuildPanel
@@ -295,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         jungler_view=minimap.jungler_view,
         show_alert=lambda alert: overlay.show_alert(alert, settings.alert_duration_ms),
         play_sound=lambda alert: sound.play(alert, settings.sound_enabled, settings.sound_volume),
+        dots=LaneDots(),
     )
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,

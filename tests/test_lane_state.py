@@ -2,7 +2,7 @@ import pytest
 
 from lolhelper.config import Settings
 from lolhelper.lane.minions import MinionDot
-from lolhelper.lane.state import MissTracker, back_advice, my_lane, push_read, wave_timer
+from lolhelper.lane.state import MissTracker, back_advice, jungler_dot, my_lane, push_read, wave_timer
 from lolhelper.minimap.detect import Sighting
 from lolhelper.minimap.tracker import JunglerView
 from lolhelper.snapshot import parse_snapshot
@@ -218,3 +218,70 @@ def test_support_gets_its_own_label():
     frames = [(200.0, [sighting("Sona", bot), ally_bot], True)]
     frames += [(200.0 + i * 0.5, [ally_bot], True) for i in range(1, 22)]
     assert run(m, frames, laners=laners, ally={"BOT": True}) == ["SUP"]
+
+
+# ---- status dots: one coloured dot per enemy role next to the objective tiles ----------------------------
+
+def test_dot_is_none_until_seen_then_ok_then_miss_after_the_window():
+    m = MissTracker(min_unseen_s=10.0)
+    assert m.status("Zed", 200.0, dead=False) == "none"
+    m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    assert m.status("Zed", 200.0, dead=False) == "ok"
+    for i in range(1, 20):
+        m.update(200.0 + i * 0.5, [], LANERS, {"MID": True}, set())
+    assert m.status("Zed", 209.5, dead=False) == "ok"
+    m.update(210.0, [], LANERS, {"MID": True}, set())
+    assert m.status("Zed", 210.0, dead=False) == "miss"
+
+
+def test_dot_dead_wins_even_without_fresh_frames():
+    m = MissTracker()
+    m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    assert m.status("Zed", 201.0, dead=True) == "dead"
+    assert m.status("Zed", 260.0, dead=True) == "dead"
+
+
+def test_dot_turns_orange_after_roaming_out_of_lane_for_the_window():
+    m = MissTracker(min_unseen_s=10.0)
+    m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    m.update(201.0, [sighting("Zed", (2000.0, 12000.0))], LANERS, {"MID": True}, set())   # visible, top side
+    for i in range(1, 19):
+        m.update(201.0 + i * 0.5, [sighting("Zed", (2000.0, 12000.0))], LANERS, {"MID": True}, set())
+    assert m.status("Zed", 210.0, dead=False) == "miss"   # out of his lane for 10 s, though visible
+    m.update(210.5, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    assert m.status("Zed", 210.5, dead=False) == "ok"     # back in lane
+
+
+def test_dot_stays_green_while_hidden_under_another_icon():
+    m = MissTracker()
+    m.update(200.0, [sighting("Zed", MID_POINT), ALLY_MID], LANERS, {"MID": True}, set())
+    for i in range(1, 40):
+        m.update(200.0 + i * 0.5, [unknown_ring((MID_POINT[0] + 300, MID_POINT[1])), ALLY_MID], LANERS,
+                 {"MID": True}, set())
+    assert m.status("Zed", 219.5, dead=False) == "ok"
+
+
+def test_dot_gap_in_frames_does_not_turn_orange():
+    m = MissTracker()
+    m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    m.update(215.0, [], LANERS, {"MID": True}, set())   # 15 s without frames (alt-tab)
+    assert m.status("Zed", 215.0, dead=False) == "ok"
+
+
+def test_dot_is_none_when_frames_stop_coming():
+    m = MissTracker()
+    m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    assert m.status("Zed", 203.0, dead=False) == "none"   # tracking stalled: no fresh information
+
+
+@pytest.mark.parametrize("view, expected", [
+    (None, "none"),
+    (JunglerView("never", "Graves", None, 0.0, 0.0), "none"),
+    (JunglerView("dead", "Graves", None, 0.0, 0.0), "dead"),
+    (JunglerView("visible", "Graves", (7000.0, 7000.0), 0.0, 0.0), "ok"),
+    (JunglerView("seen", "Graves", (7000.0, 7000.0), 3.0, 1140.0), "ok"),
+    (JunglerView("seen", "Graves", (7000.0, 7000.0), 12.0, 4560.0), "miss"),
+    (JunglerView("unknown", "Graves", (7000.0, 7000.0), 30.0, 11400.0), "miss"),
+])
+def test_jungler_dot(view, expected):
+    assert jungler_dot(view, fresh_s=10.0) == expected

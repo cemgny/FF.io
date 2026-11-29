@@ -138,6 +138,7 @@ class MissTracker:
         self._last_seen: dict[str, float] = {}
         self._last_pos: dict[str, tuple[float, float]] = {}
         self._in_lane: dict[str, bool] = {}
+        self._last_in_lane: dict[str, float] = {}  # last time seen (or covered) inside their own lane
         self._watched: dict[str, bool] = {}
         self._alerted: set[str] = set()
         self._last_update: float | None = None
@@ -147,6 +148,7 @@ class MissTracker:
         if self._last_update is not None and game_time - self._last_update > FRAME_GAP_S:
             gap = game_time - self._last_update
             self._last_seen = {k: v + gap for k, v in self._last_seen.items()}
+            self._last_in_lane = {k: v + gap for k, v in self._last_in_lane.items()}
         self._last_update = game_time
         seen = {s.champion_key: s for s in sightings if s.champion_key in enemy_laners}
         missing: list[str] = []
@@ -156,6 +158,8 @@ class MissTracker:
                 self._last_seen[key] = game_time
                 self._last_pos[key] = seen[key].map_xy
                 self._in_lane[key] = lane_of(seen[key].map_xy) == lane
+                if self._in_lane[key]:
+                    self._last_in_lane[key] = game_time
                 self._watched[key] = bool(ally_in_lane.get(lane))
                 self._alerted.discard(key)
                 continue
@@ -170,6 +174,8 @@ class MissTracker:
             if pos is not None and any(math.hypot(s.map_xy[0] - pos[0], s.map_xy[1] - pos[1]) <= COVER_RADIUS
                                        for s in sightings):
                 self._last_seen[key] = game_time  # possibly hidden under another icon right there
+                if self._in_lane.get(key):
+                    self._last_in_lane[key] = game_time
                 continue
             if game_time - last <= VANISH_WINDOW_S and not ally_in_lane.get(lane):
                 self._watched[key] = False  # our side lost vision of that lane at the same moment
@@ -181,3 +187,27 @@ class MissTracker:
                 if label not in missing:
                     missing.append(label)
         return missing
+
+    def status(self, key: str, game_time: float, dead: bool) -> str:
+        """Status dot for one enemy laner: "dead", "ok" (in their lane within the window), "miss", or "none"
+        (never seen, or no fresh minimap frames to judge by)."""
+        if dead:
+            return "dead"
+        if self._last_update is None or game_time - self._last_update > FRAME_GAP_S:
+            return "none"
+        if key not in self._last_seen:
+            return "none"
+        last = self._last_in_lane.get(key)
+        return "ok" if last is not None and game_time - last < self._min else "miss"
+
+
+def jungler_dot(view: JunglerView | None, fresh_s: float) -> str:
+    """Status dot for the enemy jungler: "ok" while visible or seen within fresh_s, else "miss"."""
+    status = getattr(view, "status", None)
+    if status in (None, "never"):
+        return "none"
+    if status == "dead":
+        return "dead"
+    if status == "visible" or (status == "seen" and view.seconds_ago < fresh_s):
+        return "ok"
+    return "miss"

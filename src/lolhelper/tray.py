@@ -46,6 +46,8 @@ class LolTray(QSystemTrayIcon):
         self.lane_action = QAction("Lane indicators", menu, checkable=True)
         self.lane_action.toggled.connect(self._lane_toggled)
         self.miss_action = QAction("Miss alerts", menu, checkable=True)
+        self.dots_action = QAction("Lane status dots", menu, checkable=True)
+        self.dots_action.toggled.connect(self._dots_toggled)
         self.jungler_sound_action = QAction("Jungler spotted sound", menu, checkable=True)
         self.jungler_sound_action.toggled.connect(self._jungler_sound_toggled)
         self.miss_action.toggled.connect(self._miss_toggled)
@@ -76,6 +78,7 @@ class LolTray(QSystemTrayIcon):
         menu.addAction(self.objectives_action)
         menu.addAction(self.lane_action)
         menu.addAction(self.miss_action)
+        menu.addAction(self.dots_action)
         menu.addAction(self.jungler_sound_action)
         menu.addAction(self.build_action)
         menu.addSeparator()
@@ -100,6 +103,7 @@ class LolTray(QSystemTrayIcon):
             (self.objectives_action, self._settings.objective_tiles_enabled),
             (self.lane_action, self._settings.lane_hud_enabled),
             (self.miss_action, self._settings.miss_alerts_enabled),
+            (self.dots_action, self._settings.lane_dots_enabled),
             (self.jungler_sound_action, self._settings.jungler_sound_enabled),
             (self.build_action, self._settings.build_panel_enabled),
         ):
@@ -134,6 +138,10 @@ class LolTray(QSystemTrayIcon):
 
     def _miss_toggled(self, checked: bool) -> None:
         self._settings.miss_alerts_enabled = checked
+        self._on_change()
+
+    def _dots_toggled(self, checked: bool) -> None:
+        self._settings.lane_dots_enabled = checked
         self._on_change()
 
     def _objectives_toggled(self, checked: bool) -> None:

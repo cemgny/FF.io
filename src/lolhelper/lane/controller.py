@@ -15,10 +15,12 @@ from ..minimap.geometry import FOUNTAIN
 from .economy import next_purchase
 from .geometry import lane_of
 from .hud import LaneView
-from .state import MissTracker, back_advice, lane_of_position, my_lane, push_read, wave_timer
+from .dots import ROLES as DOT_ROLES
+from .state import MissTracker, back_advice, jungler_dot, lane_of_position, my_lane, push_read, wave_timer
 
 OPGG_POSITION = {"TOP": "TOP", "JUNGLE": "JUNGLE", "MIDDLE": "MID", "BOTTOM": "ADC", "UTILITY": "SUPPORT"}
 POSITION_LABEL = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "SUP"}
+DOT_POSITION = {"TOP": "TOP", "MID": "MIDDLE", "BOT": "BOTTOM", "SUP": "UTILITY"}  # JNG comes from the tracker
 
 MINIONS_FRESH_S = 2.0  # no fresh minion frame (tracking off, game hidden): no push read
 PUSH_HOLD_S = 2.5
@@ -36,7 +38,7 @@ class LaneController(QObject):
     def __init__(self, settings: Settings, hud, static,
                  profile_loader: Callable[[str, str | None], tuple[str | None, tuple]],
                  jungler_view: Callable[[float], object], show_alert: Callable[[Alert], None],
-                 play_sound: Callable[[Alert], None], run_async=_start_thread):
+                 play_sound: Callable[[Alert], None], run_async=_start_thread, dots=None):
         super().__init__()
         self._s = settings
         self._hud = hud
@@ -46,6 +48,7 @@ class LaneController(QObject):
         self._show_alert = show_alert
         self._play_sound = play_sound
         self._run = run_async
+        self._dots = dots
         self._profile_ready.connect(self._on_profile)
         self._reset_game()
 
@@ -135,6 +138,33 @@ class LaneController(QObject):
             x, y, px, client = self._anchor
             self._hud.place_above((x, y), px, client)
         self._hud.set_view(view)
+        if self._dots is not None:
+            states = self._dot_states(now)
+            if states is not None:
+                x, y, px, client = self._anchor
+                self._dots.place_beside((x, y), px, client, beside_tiles=self._s.objective_tiles_enabled)
+            self._dots.set_states(states)
+
+    def _dot_states(self, now: float) -> tuple[tuple[str, str], ...] | None:
+        """One status per enemy role, for every player (laners and junglers alike)."""
+        session = self._session
+        if (not self._s.lane_dots_enabled or session is None or session.state != "active" or not self._front
+                or self._anchor is None):
+            return None
+        snap = session.snapshot
+        clock = session.game_clock(now)
+        me = snap.active_player if snap else None
+        if snap is None or clock is None or me is None:
+            return None
+        enemies = {p.position.upper(): p for p in snap.players if p.team and p.team != me.team and p.position}
+        states = []
+        for role in DOT_ROLES:
+            if role == "JNG":
+                states.append((role, jungler_dot(self._jungler_view(clock), self._s.miss_unseen_s)))
+                continue
+            p = enemies.get(DOT_POSITION[role])
+            states.append((role, "none" if p is None else self._miss.status(p.champion_key, clock, p.is_dead)))
+        return tuple(states)
 
     def _view(self, now: float) -> LaneView | None:
         session = self._session

@@ -2,6 +2,7 @@
 
 import pytest
 
+from lolhelper.lane.dots import LaneDots
 from lolhelper.lane.hud import LaneHud, LaneView
 from lolhelper.objective_tiles import DEFAULT_POS, ObjectiveTiles, pos_from_point, tile_size, tiles_origin
 
@@ -66,3 +67,19 @@ def test_a_position_dragged_off_screen_is_pulled_back(qtbot):
     tiles.place(client, [9000, 12000], 33)   # far right and below the screen
     g = tiles.geometry()
     assert g.right() < client[2] and g.bottom() < client[3]
+
+
+@pytest.mark.parametrize("name", RESOLUTIONS)
+def test_status_dots_sit_beside_the_tiles_inside_the_screen(qtbot, name):
+    client = RESOLUTIONS[name]
+    tiles = ObjectiveTiles()
+    qtbot.addWidget(tiles)
+    px = tile_size(client, 0)
+    tiles.place(client, [], px)
+    dots = LaneDots()
+    qtbot.addWidget(dots)
+    dots.set_states((("TOP", "ok"), ("JNG", "miss"), ("MID", "dead"), ("BOT", "none"), ("SUP", "ok")))
+    dots.place_beside((tiles.x(), tiles.y()), px, client, beside_tiles=True)
+    g, t = dots.geometry(), tiles.geometry()
+    assert client[0] <= g.left() and g.right() < client[2] and client[1] <= g.top() and g.bottom() < client[3]
+    assert not g.intersects(t) and g.top() == t.top()  # same row as the tiles, not on top of them
