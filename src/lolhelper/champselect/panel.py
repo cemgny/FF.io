@@ -14,7 +14,7 @@ from ..overlay import ALERT_FONT_FAMILY, load_fonts
 from .session import ChampSelectView
 from .stats import POSITION_NAME
 
-WIDTH = 372
+WIDTH = 310  # fits the 320 px left beside a 1280x720 client on a 1080p screen
 GAP = 8
 GOLD = QColor(200, 170, 110)
 GOLD_DARK = QColor(120, 90, 40)
@@ -184,7 +184,7 @@ class ChampSelectPanel(QWidget):
         self.skill_tiles: list[IconTile] = []
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(16, 12, 16, 14)
+        lay.setContentsMargins(12, 10, 12, 12)
         lay.setSpacing(8)
         lay.addLayout(_row(_label("FEEDER.IO", "brand"), None, _label("CHAMPION SELECT", "subtitle")))
         lay.addWidget(_rule())
@@ -252,7 +252,7 @@ class ChampSelectPanel(QWidget):
                 ours = 1 - c.enemy_win_rate
                 cname = names.champion_name(c.champion_id)
                 self.counter_tiles.append(tile(
-                    42, names.champion_icon_url(c.champion_id),
+                    38, names.champion_icon_url(c.champion_id),
                     f"{cname} — {pct(ours)} win rate vs {name} ({games(c.games)} games)",
                     caption=pct(ours), caption_color=GOOD if ours >= 0.52 else TEXT, fallback=cname))
             if self.counter_tiles:
@@ -288,21 +288,21 @@ class ChampSelectPanel(QWidget):
             cl.addLayout(head)
 
             r = b.runes
-            keystone = tile(40, names.rune_icon_url(r.perks[0]),
+            keystone = tile(34, names.rune_icon_url(r.perks[0]),
                             f"{names.rune_name(r.primary_style)} — {names.rune_name(r.perks[0])}", round_=True, border=GOLD)
-            primary = [tile(26, names.rune_icon_url(p), names.rune_name(p), round_=True) for p in r.perks[1:4]]
-            secondary = [tile(26, names.rune_icon_url(p), f"{names.rune_name(r.sub_style)} — {names.rune_name(p)}",
+            primary = [tile(24, names.rune_icon_url(p), names.rune_name(p), round_=True) for p in r.perks[1:4]]
+            secondary = [tile(24, names.rune_icon_url(p), f"{names.rune_name(r.sub_style)} — {names.rune_name(p)}",
                               round_=True) for p in r.perks[4:6]]
-            shards = [tile(18, names.shard_icon_url(p), names.stat_shard_name(p), round_=True) for p in r.perks[6:]]
+            shards = [tile(16, names.shard_icon_url(p), names.stat_shard_name(p), round_=True) for p in r.perks[6:]]
             self.rune_tiles = [keystone, *primary, *secondary, *shards]
             cl.addWidget(_label("RUNES", "section"))
-            cl.addLayout(_row(keystone, *primary, 10, *secondary, 10, *shards, None, spacing=5))
+            cl.addLayout(_row(keystone, *primary, 6, *secondary, 6, *shards, None, spacing=4))
 
-            self.spell_tiles = [tile(30, names.spell_icon_url(s), names.spell_name(s)) for s in b.spells]
+            self.spell_tiles = [tile(28, names.spell_icon_url(s), names.spell_name(s)) for s in b.spells]
             champ = names.champion(b.champion_id)
             for slot in skill_max_order(b.skill_order):
                 a = names.ability(champ.key, slot) if champ else None
-                self.skill_tiles.append(tile(30, a[1] if a else None, f"{slot} · {a[0]}" if a else slot,
+                self.skill_tiles.append(tile(28, a[1] if a else None, f"{slot} · {a[0]}" if a else slot,
                                              caption=slot, caption_color=GOLD, fallback=slot))
             skills: list = []
             for i, t in enumerate(self.skill_tiles):
@@ -314,7 +314,7 @@ class ChampSelectPanel(QWidget):
 
             groups = []
             for title, ids in (("START", b.starter), ("CORE", b.core), ("BOOTS", b.boots)):
-                tiles = [tile(30, names.item_icon_url(i), names.item_name(i)) for i in ids]
+                tiles = [tile(28, names.item_icon_url(i), names.item_name(i)) for i in ids]
                 self.item_tiles += tiles
                 if tiles:
                     groups.append((title, tiles))
@@ -369,9 +369,13 @@ class ChampSelectPanel(QWidget):
 
     def place_beside(self, client: tuple[int, int, int, int], screen: tuple[int, int, int, int]) -> None:
         left, top, right, _ = client
-        x = right + GAP
-        if x + self.width() > screen[2]:
-            x = right - self.width() - GAP
+        w = self.width()
+        if right + GAP + w <= screen[2]:
+            x = right + GAP                      # right of the client
+        elif left - GAP - w >= screen[0]:
+            x = left - GAP - w                   # left of the client
+        else:
+            x = right - w - GAP                  # no room: inside the client's right edge
         self.move(x, top)
 
     def showEvent(self, event):

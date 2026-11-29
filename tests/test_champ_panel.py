@@ -143,12 +143,20 @@ def test_view_icon_urls_lists_everything_the_panel_draws():
             "u:item:6692", "u:ability:LeeSin:Q"} <= urls
 
 
-def test_place_beside_right_or_inside(qtbot):
+def test_place_beside_right_then_left_then_inside(qtbot):
     p = make(qtbot)
     p.place_beside((1920, 360, 3200, 1080), (0, 0, 5120, 1440))
-    assert p.x() == 3200 + 8 and p.y() == 360
+    assert p.x() == 3200 + 8 and p.y() == 360                    # room on the right
     p.place_beside((600, 0, 1920, 720), (0, 0, 1920, 1080))
-    assert p.x() == 1920 - p.width() - 8
+    assert p.x() == 600 - p.width() - 8                           # no room right, room left
+    p.place_beside((100, 0, 1900, 720), (0, 0, 1920, 1080))
+    assert p.x() == 1900 - p.width() - 8                          # no room anywhere: inside the right edge
+
+
+def test_fits_beside_a_1080p_client(qtbot):
+    p = make(qtbot)
+    p.place_beside((320, 180, 1600, 900), (0, 0, 1920, 1080))     # default 1280x720 client, centred
+    assert p.x() + p.width() <= 1920 and p.x() >= 1600
 
 
 def test_panel_is_tall_enough_for_every_line(qtbot):
