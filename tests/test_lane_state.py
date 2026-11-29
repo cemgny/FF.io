@@ -1,0 +1,143 @@
+import pytest
+
+from lolhelper.config import Settings
+from lolhelper.lane.minions import MinionDot
+from lolhelper.lane.state import MissTracker, back_advice, my_lane, push_read, wave_timer
+from lolhelper.minimap.detect import Sighting
+from lolhelper.minimap.tracker import JunglerView
+from lolhelper.snapshot import parse_snapshot
+from tests.helpers import raw
+
+S = Settings()
+
+
+def snap_with(position="MIDDLE", t=100.0, events=()):
+    r = raw(t, extra_events=events)
+    r["allPlayers"][0]["position"] = position  # A1 is the active player
+    return parse_snapshot(r)
+
+
+def test_lane_from_position_and_support_uses_bot():
+    assert my_lane(snap_with("TOP"), None) == "TOP"
+    assert my_lane(snap_with("MIDDLE"), None) == "MID"
+    assert my_lane(snap_with("UTILITY"), None) == "BOT"
+    assert my_lane(snap_with("BOTTOM"), None) == "BOT"
+
+
+def test_support_uses_bot_lane():
+    assert my_lane(snap_with("UTILITY"), lambda key: "SUPPORT") == "BOT"
+
+
+def test_lane_from_main_role_and_jungler_hidden():
+    assert my_lane(snap_with(""), lambda key: "ADC") == "BOT"
+    assert my_lane(snap_with(""), lambda key: "JUNGLE") is None
+    assert my_lane(snap_with("JUNGLE"), lambda key: "MID") is None
+    assert my_lane(snap_with(""), None) is None
+
+
+def test_wave_timer_first_wave_and_cannon():
+    ev = [{"EventName": "MinionsSpawning", "EventTime": 30.0}]
+    eta, cannon = wave_timer(snap_with(t=40.0, events=ev), "MID", S)
+    assert eta == pytest.approx(16.0) and not cannon        # wave 1 reaches mid at 0:56
+    eta, cannon = wave_timer(snap_with(t=100.0, events=ev), "MID", S)
+    assert eta == pytest.approx(16.0) and cannon            # wave 3 is a cannon wave
+    eta, _ = wave_timer(snap_with(t=40.0), "TOP", S)         # no event yet: clock fallback (0:30)
+    assert eta == pytest.approx(26.0)
+
+
+def dots(team, lane_points):
+    return [MinionDot(p, team) for p in lane_points]
+
+
+MID_AT = lambda f: (2300 + f * 10200, 2300 + f * 10200)  # point at progress f on MID (ORDER view)
+SAFE_JUNGLER = JunglerView("seen", "Graves", (2000.0, 13000.0), 2.0, 760.0)
+UNKNOWN_JUNGLER = JunglerView("unknown", "Graves", (2000.0, 13000.0), 20.0, 7600.0)
+
+
+def test_no_minions_means_no_push_read():
+    assert push_read([], "MID", "ORDER", 1.0, SAFE_JUNGLER) is None
+
+
+def test_push_safe_needs_visible_laner_and_safe_jungler():
+    wave = dots("ORDER", [MID_AT(0.62), MID_AT(0.6)]) + dots("CHAOS", [MID_AT(0.7)])
+    assert push_read(wave, "MID", "ORDER", 1.0, SAFE_JUNGLER) == "SAFE"
+    assert push_read(wave, "MID", "ORDER", 6.0, SAFE_JUNGLER) == "RISKY"      # laner not seen recently
+    assert push_read(wave, "MID", "ORDER", None, SAFE_JUNGLER) == "RISKY"
+
+
+def test_push_risky_when_jungler_unknown():
+    wave = dots("ORDER", [MID_AT(0.62)])
+    assert push_read(wave, "MID", "ORDER", 1.0, UNKNOWN_JUNGLER) == "RISKY"
+    near = JunglerView("seen", "Graves", MID_AT(0.65), 2.0, 760.0)
+    assert push_read(wave, "MID", "ORDER", 1.0, near) == "RISKY"
+    dead = JunglerView("dead", "Graves", None, 0.0, 0.0)
+    assert push_read(wave, "MID", "ORDER", 1.0, dead) == "SAFE"
+
+
+def test_enemy_wave_pushing_in_and_even():
+    assert push_read(dots("CHAOS", [MID_AT(0.35)]), "MID", "ORDER", 1.0, SAFE_JUNGLER) == "INCOMING"
+    even = dots("ORDER", [MID_AT(0.45)]) + dots("CHAOS", [MID_AT(0.5)])
+    assert push_read(even, "MID", "ORDER", 1.0, SAFE_JUNGLER) == "EVEN"
+
+
+def test_push_read_from_red_side():
+    wave = dots("CHAOS", [MID_AT(0.38)]) + dots("ORDER", [MID_AT(0.3)])  # we are CHAOS, pushing down
+    assert push_read(wave, "MID", "CHAOS", 1.0, JunglerView("dead", "X", None, 0, 0)) == "SAFE"
+
+
+def name(i):
+    return {1036: "Long Sword", 3044: "Phage"}.get(i, f"#{i}")
+
+
+def test_gold_alone_is_item_ready_not_back():
+    assert back_advice(0.9, 0.8, "MID", (3044, 1100), "EVEN", 20.0, S, False, name) == ("ITEM", "1100g · Phage")
+
+
+def test_low_hp_is_back_with_reason():
+    kind, reason = back_advice(0.2, 0.9, "MID", None, "EVEN", 20.0, S, True, name)
+    assert kind == "BACK" and reason.startswith("Low HP, jungler missing")
+    assert back_advice(0.9, 0.1, "MID", None, None, 20.0, S, False, name)[1].startswith("Low mana")
+    assert back_advice(0.9, None, "MID", None, None, 20.0, S, False, name) is None  # energy user, healthy
+
+
+def test_back_now_makes_next_wave():
+    kind, reason = back_advice(0.9, 0.9, "MID", (3044, 1100), "SAFE", 35.0, S, False, name)
+    assert kind == "BACK" and "1100g · Phage" in reason and "catch the next wave" in reason
+    kind, reason = back_advice(0.9, 0.9, "MID", (3044, 1100), "RISKY", 5.0, S, False, name)
+    assert "miss 1 wave" in reason
+
+
+def sighting(key, xy, team="CHAOS"):
+    return Sighting(key, team, xy, 0.95)
+
+
+LANERS = {"Zed": "MID"}
+MID_POINT = MID_AT(0.5)
+
+
+def test_miss_fires_once_until_seen_again():
+    m = MissTracker()
+    assert m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set()) == []
+    assert m.update(205.0, [], LANERS, {"MID": True}, set()) == []
+    assert m.update(210.5, [], LANERS, {"MID": True}, set()) == ["MID"]
+    assert m.update(215.0, [], LANERS, {"MID": True}, set()) == []
+    m.update(220.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    assert m.update(231.0, [], LANERS, {"MID": True}, set()) == ["MID"]
+
+
+def test_no_miss_without_ally_vision():
+    m = MissTracker()
+    m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": False}, set())
+    assert m.update(215.0, [], LANERS, {"MID": False}, set()) == []
+
+
+def test_no_miss_before_130_or_when_dead_or_seen_outside_lane():
+    m = MissTracker()
+    m.update(60.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    assert m.update(85.0, [], LANERS, {"MID": True}, set()) == []
+    m = MissTracker()
+    m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    assert m.update(215.0, [], LANERS, {"MID": True}, {"Zed"}) == []
+    m = MissTracker()
+    m.update(200.0, [sighting("Zed", (2000.0, 12000.0))], LANERS, {"MID": True}, set())  # roaming already
+    assert m.update(215.0, [], LANERS, {"MID": True}, set()) == []

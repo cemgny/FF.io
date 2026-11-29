@@ -52,6 +52,11 @@ class Settings:
     herald_leave_s: float = 1185.0
     baron_spawn_s: float = 1200.0
     baron_respawn_s: float = 360.0
+    lane_hud_enabled: bool = True
+    miss_alerts_enabled: bool = True
+    miss_unseen_s: float = 10.0
+    wave_interval_s: float = 30.0
+    recall_s: float = 8.0
 
 
 # Largest sensible value per numeric field.
@@ -77,6 +82,9 @@ _MINIMUMS: dict[str, float] = {
     "herald_leave_s": 1,
     "baron_spawn_s": 1,
     "baron_respawn_s": 1,
+    "miss_unseen_s": 3,
+    "wave_interval_s": 5,
+    "recall_s": 1,
     "vision_fps": 1,
     "jungler_speed": 100,
     "jungler_unknown_fraction": 0.05,

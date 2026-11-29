@@ -1,0 +1,141 @@
+"""Lane logic: which lane is mine, when the next wave arrives, push read, back advice, MISS detection.
+
+All pure functions/classes over the game snapshot and minimap sightings; nothing here draws or plays.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+
+from ..config import Settings
+from ..minimap.detect import Sighting
+from ..minimap.tracker import JunglerView
+from ..snapshot import GameSnapshot
+from .geometry import lane_of, lane_progress
+from .minions import MinionDot
+
+FIRST_WAVE_S = 30.0                                     # fallback when MinionsSpawning is not seen
+WAVE_TRAVEL_S = {"TOP": 36.0, "MID": 26.0, "BOT": 36.0}  # spawn -> lane middle
+WALK_S = {"TOP": 30.0, "MID": 22.0, "BOT": 30.0}         # fountain -> lane middle
+POSITION_LANE = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "BOT", "JUNGLE": None}
+ROLE_LANE = {"TOP": "TOP", "MID": "MID", "ADC": "BOT", "SUPPORT": "BOT", "JUNGLE": None}
+LOW_HP, LOW_MANA = 0.35, 0.20
+LANER_FRESH_S = 3.0
+JUNGLE_SLACK = 1500.0
+
+
+def my_lane(snap: GameSnapshot, main_position: Callable[[str], str | None] | None) -> str | None:
+    me = snap.active_player
+    if me is None:
+        return None
+    pos = me.position.upper()
+    if pos in POSITION_LANE:
+        return POSITION_LANE[pos]
+    if main_position is None:
+        return None
+    return ROLE_LANE.get(main_position(me.champion_key) or "")
+
+
+def lane_of_position(position: str) -> str | None:
+    return POSITION_LANE.get(position.upper())
+
+
+def wave_timer(snap: GameSnapshot, lane: str, s: Settings) -> tuple[float, bool]:
+    """(seconds until the next wave reaches the middle of `lane`, is it a cannon wave)."""
+    spawn0 = next((e.time for e in snap.events if e.name == "MinionsSpawning"), FIRST_WAVE_S)
+    travel, interval, now = WAVE_TRAVEL_S[lane], s.wave_interval_s, snap.game_time
+    first_arrival = spawn0 + travel
+    k = 0 if now < first_arrival else math.floor((now - first_arrival) / interval) + 1
+    spawn = spawn0 + k * interval
+    n = k + 1
+    cannon = True if spawn >= 1500 else (n % 2 == 0 if spawn >= 900 else n % 3 == 0)
+    return spawn + travel - now, cannon
+
+
+def _jungler_far(jv: JunglerView | None, point: tuple[float, float]) -> bool:
+    if jv is None:
+        return False
+    if jv.status == "dead":
+        return True
+    if jv.status in ("seen", "visible") and jv.pos is not None:
+        return math.hypot(jv.pos[0] - point[0], jv.pos[1] - point[1]) > jv.reach + JUNGLE_SLACK
+    return False
+
+
+def push_read(minions: list[MinionDot], lane: str, my_team: str, enemy_laner_seen_ago: float | None,
+              jungler: JunglerView | None) -> str | None:
+    """'SAFE' / 'RISKY' (our wave is past the middle), 'INCOMING' (theirs pushes into us), 'EVEN', or None."""
+    ours, theirs = [], []
+    for dot in minions:
+        lp = lane_progress(lane, dot.xy, my_team)
+        if lp is not None:
+            (ours if dot.team == my_team else theirs).append((lp[0], dot.xy))
+    if not ours and not theirs:
+        return None
+    if ours:
+        front, point = max(ours)
+        if front >= 0.5:
+            fresh = enemy_laner_seen_ago is not None and enemy_laner_seen_ago <= LANER_FRESH_S
+            return "SAFE" if fresh and _jungler_far(jungler, point) else "RISKY"
+    if theirs and min(theirs)[0] <= 0.4:
+        return "INCOMING"
+    return "EVEN"
+
+
+def back_advice(hp_frac: float, mana_frac: float | None, lane: str, next_buy: tuple[int, int] | None,
+                push: str | None, wave_eta: float, s: Settings, threats_missing: bool,
+                item_name: Callable[[int], str]) -> tuple[str, str] | None:
+    reason = ""
+    if hp_frac < LOW_HP:
+        reason = "Low HP"
+    elif mana_frac is not None and mana_frac < LOW_MANA:
+        reason = "Low mana"
+    if reason and threats_missing:
+        reason += ", jungler missing"
+    buy = f"{next_buy[1]}g · {item_name(next_buy[0])}" if next_buy else ""
+    if reason or (next_buy and push in ("SAFE", "RISKY")):
+        need = s.recall_s + WALK_S.get(lane, 30.0)
+        missed = 0 if need <= wave_eta else math.ceil((need - wave_eta) / s.wave_interval_s)
+        timing = "catch the next wave" if missed == 0 else f"miss {missed} wave" + ("s" if missed > 1 else "")
+        return "BACK", " · ".join(p for p in (reason, buy, timing) if p)
+    if next_buy:
+        return "ITEM", buy
+    return None
+
+
+class MissTracker:
+    """An enemy laner seen in their lane, then unseen for a while, with an ally there to see them."""
+
+    def __init__(self, min_unseen_s: float = 10.0, earliest_s: float = 90.0):
+        self._min = min_unseen_s
+        self._earliest = earliest_s
+        self._last_seen: dict[str, float] = {}
+        self._in_lane: dict[str, bool] = {}
+        self._watched: dict[str, bool] = {}
+        self._alerted: set[str] = set()
+
+    def update(self, game_time: float, sightings: list[Sighting], enemy_laners: dict[str, str],
+               ally_in_lane: dict[str, bool], dead: set[str]) -> list[str]:
+        seen = {s.champion_key: s for s in sightings if s.champion_key in enemy_laners}
+        missing: list[str] = []
+        for key, lane in enemy_laners.items():
+            if key in seen:
+                self._last_seen[key] = game_time
+                self._in_lane[key] = lane_of(seen[key].map_xy) == lane
+                self._watched[key] = bool(ally_in_lane.get(lane))
+                self._alerted.discard(key)
+                continue
+            if key in dead:
+                self._last_seen[key] = game_time
+                self._in_lane[key] = False
+                continue
+            last = self._last_seen.get(key)
+            if (last is None or game_time < self._earliest or key in self._alerted
+                    or not self._in_lane.get(key) or not self._watched.get(key)):
+                continue
+            if game_time - last >= self._min:
+                self._alerted.add(key)
+                if lane not in missing:
+                    missing.append(lane)
+        return missing

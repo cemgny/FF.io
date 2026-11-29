@@ -45,6 +45,8 @@ class GameSnapshot:
     current_gold: float
     players: tuple[Player, ...]
     events: tuple[Event, ...]
+    hp_frac: float = 1.0
+    mana_frac: float | None = None  # None for energy / no-resource champions
 
     @property
     def active_player(self) -> Player | None:
@@ -108,6 +110,9 @@ def parse_snapshot(raw: dict) -> GameSnapshot | None:
     if not isinstance(game, dict) or not players:
         return None
     active = raw.get("activePlayer") or {}
+    stats = active.get("championStats") or {}
+    max_hp = float(stats.get("maxHealth") or 0.0)
+    max_res = float(stats.get("resourceMax") or 0.0)
     events = (raw.get("events") or {}).get("Events") or []
     return GameSnapshot(
         game_time=float(game.get("gameTime", 0.0) or 0.0),
@@ -121,4 +126,7 @@ def parse_snapshot(raw: dict) -> GameSnapshot | None:
             for e in events
             if isinstance(e, dict)
         ),
+        hp_frac=float(stats.get("currentHealth") or 0.0) / max_hp if max_hp > 0 else 1.0,
+        mana_frac=(float(stats.get("resourceValue") or 0.0) / max_res
+                   if stats.get("resourceType") == "MANA" and max_res > 0 else None),
     )

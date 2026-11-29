@@ -77,3 +77,15 @@ def test_jungler_and_enemies(midgame):
     s = parse_snapshot(midgame)
     assert s.jungler_of("CHAOS").champion == "Graves"
     assert {p.champion for p in s.enemies_of("ORDER")} == {"Graves", "Zed"}
+
+
+def test_active_player_health_and_mana(midgame):
+    midgame["activePlayer"]["championStats"].update(currentHealth=450.0, maxHealth=1800.0,
+                                                    resourceValue=50.0, resourceMax=200.0, resourceType="MANA")
+    s = parse_snapshot(midgame)
+    assert s.hp_frac == 0.25 and s.mana_frac == 0.25
+
+
+def test_energy_users_have_no_mana_fraction(midgame):
+    midgame["activePlayer"]["championStats"].update(resourceType="ENERGY", resourceValue=10.0, resourceMax=200.0)
+    assert parse_snapshot(midgame).mana_frac is None
