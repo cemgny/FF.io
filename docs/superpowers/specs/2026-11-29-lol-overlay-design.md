@@ -25,6 +25,11 @@ Temel ilke: **hesabı riske atmamak.** Araç oyunun sürecine hiç dokunmaz (bel
 7. **İmleç kilidi** — Kenarlıksız modda mouse'un diğer monitöre kaçmaması.
 8. ~~**Minimap aynası**~~ — **ERTELENDİ** (kullanıcı: "sonra bakacağız"). Ultrawide'da minimapi ortaya taşıma sorunu ilk sürümün dışında; aşağıdaki 7.10 ileride değerlendirilecek fikir olarak duruyor.
 
+9. **Şampiyon seçimi yardımcısı** *(2026-11-29'da eklendi)*
+   - Seçilen şampiyon + rol için **kazanma oranı en yüksek** rün sayfası, item seti ve summoner spell'ler önerilir; **tek tıkla** istemciye yüklenir.
+   - Karşı takımın kilitlediği şampiyonlara göre **counter şampiyon önerileri** gösterilir (kendi rolün için).
+   - Oyun içinde build önerisi gidişata göre güncellenmeye devam eder (Hedef 1 / §7.5).
+
 ### Öncelik
 
 Kullanıcı **jungle** oynuyor; arkadaşları lane oynuyor. Özellikler role göre kendiliğinden açılır (jungle özellikleri yalnızca Smite varsa, back/push lane oynayanlarda). Yapım sırası:
@@ -181,6 +186,18 @@ Not olarak saklanıyor. Önerilen fikir (alternatifi: oyunu ortada dar pencerede
 - Jungler işareti, "X sn önce" sayacı ve ulaşılabilir alan aynanın üzerinde de görünür.
 - Ayna yalnızca görüntüdür, tıklanamaz (click-through). Kamera/ping için gerçek minimap kullanılır; aynaya gelen tıklamayı oyuna aktarmak oyuna girdi göndermek olur.
 - Ayna, algılamadan bağımsız olarak daha akıcı (~30 fps) güncellenir; konumu, boyutu ve opaklığı ayarlanabilir; kısayolla aç/kapa.
+
+### 7.11 Şampiyon seçimi yardımcısı *(eklendi; ayrı bir planda yapılacak)*
+
+- **Kaynak:** League Client'ın yerel API'si (LCU). İstemci kurulum klasöründeki `lockfile`'dan port ve parola okunur; yalnızca 127.0.0.1. Bu istemciyle konuşur, oyunla değil. Rün yükleme Mobalytics/Blitz'in de kullandığı yöntemdir.
+  - Seçim durumu: `GET /lol-champ-select/v1/session` (kendi şampiyonun, rolün, karşı takımın kilitlediği şampiyonlar)
+  - Rün: `GET/POST/DELETE /lol-perks/v1/pages` — uygulamanın kendi sayfası ("LoL Helper") güncellenir/yenilenir; kullanıcının diğer sayfalarına dokunulmaz. Sayfa limiti doluysa yalnızca uygulamanın kendi sayfası değiştirilir, yoksa kullanıcıya bildirilir.
+  - Item seti: `/lol-item-sets/v1/item-sets/{summonerId}/sets` — uygulamanın kendi seti.
+  - Summoner spell: `PATCH /lol-champ-select/v1/session/my-selection`.
+- **Veri:** Meta build verisiyle aynı istatistik sitesi (yama başına önbellek): şampiyon+rol için en yüksek kazanma oranlı rün/item/spell; rol bazlı matchup kazanma oranları (counter listesi). Yeterli maç sayısı olmayan seçenekler elenir (düşük örneklemli %60'lar yanıltır).
+- **Ekran:** League Client penceresinin yanında/üstünde küçük panel: "Rünleri yükle" düğmesi, önerilen spell'ler, counter listesi (şampiyon + kazanma oranı). Panel **tıklanabilir** olmalı (oyun overlay'inden farklı olarak) ama odak çalmamalı.
+- **Tek tık = kullanıcının tıklaması.** Uygulama hiçbir şeyi kendiliğinden kilitlemez, seçmez, yüklemez.
+- Dereceli seçimde karşı oyuncu isimleri gizli; yalnızca şampiyonlar kullanılır.
 
 ## 8. Test ve doğrulama
 
