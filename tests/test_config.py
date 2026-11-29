@@ -47,6 +47,16 @@ def test_unwritable_location_does_not_crash(tmp_path):
     store.save(s)  # must not raise
 
 
+def test_new_settings_ranges(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text(
+        '{"vision_fps": 60, "minimap_rect_bp": [1, 2, 3, 99999], "jungler_unknown_fraction": 2}',
+        encoding="utf-8",
+    )
+    s = load_settings(p)
+    assert s.vision_fps == 6.0 and s.minimap_rect_bp == [] and s.jungler_unknown_fraction == 0.5
+
+
 def test_out_of_range_values_use_default(tmp_path):
     p = tmp_path / "settings.json"
     p.write_text(

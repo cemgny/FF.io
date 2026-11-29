@@ -31,10 +31,27 @@ class Settings:
     alert_duration_ms: int = 2500
     hotkey_cursor_lock: str = "ctrl+alt+l"
     hotkey_dragon: str = "ctrl+alt+d"
+    minimap_rect_bp: list[int] = field(default_factory=list)
+    vision_fps: float = 6.0
+    jungler_speed: float = 380.0
+    jungler_unknown_fraction: float = 0.5
+    minimap_tracking_enabled: bool = True
+    hotkey_calibrate: str = "ctrl+alt+m"
 
+
+# Largest sensible value per numeric field.
+_MAXIMUMS: dict[str, float] = {
+    "vision_fps": 15,
+    "minimap_rect_bp": 10000,
+    "jungler_unknown_fraction": 1.0,
+}
 
 # Smallest sensible value per numeric field; anything lower falls back to the default.
 _MINIMUMS: dict[str, float] = {
+    "minimap_rect_bp": 0,
+    "vision_fps": 1,
+    "jungler_speed": 100,
+    "jungler_unknown_fraction": 0.05,
     "dragon_thresholds": 1,
     "dragon_countdown_from": 0,
     "first_dragon_spawn_s": 1,
@@ -55,20 +72,22 @@ def _is_int(v: object) -> bool:
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def _in_range(name: str, v: float) -> bool:
+    lo, hi = _MINIMUMS.get(name), _MAXIMUMS.get(name)
+    return (lo is None or v >= lo) and (hi is None or v <= hi)
+
+
 def _valid(name: str, value: object, default: object) -> bool:
-    minimum = _MINIMUMS.get(name)
     if isinstance(default, bool):
         return isinstance(value, bool)
     if isinstance(default, int):
-        return _is_int(value) and (minimum is None or value >= minimum)
+        return _is_int(value) and _in_range(name, value)
     if isinstance(default, float):
-        return (_is_int(value) or isinstance(value, float)) and (minimum is None or value >= minimum)
+        return (_is_int(value) or isinstance(value, float)) and _in_range(name, value)
     if isinstance(default, str):
         return isinstance(value, str)
     if isinstance(default, list):
-        return isinstance(value, list) and all(
-            _is_int(v) and (minimum is None or v >= minimum) for v in value
-        )
+        return isinstance(value, list) and all(_is_int(v) and _in_range(name, v) for v in value)
     return False
 
 
