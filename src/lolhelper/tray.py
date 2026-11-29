@@ -28,7 +28,8 @@ def _icon() -> QIcon:
 
 
 class LolTray(QSystemTrayIcon):
-    def __init__(self, settings, cursor_lock, on_quit: Callable[[], None], on_change: Callable[[], None]):
+    def __init__(self, settings, cursor_lock, on_quit: Callable[[], None], on_change: Callable[[], None],
+                 on_calibrate: Callable[[], None] | None = None):
         super().__init__(_icon())
         self._settings = settings
         self._cursor_lock = cursor_lock
@@ -36,12 +37,20 @@ class LolTray(QSystemTrayIcon):
         menu = QMenu()
         self.cursor_action = QAction("İmleç kilidi", menu, checkable=True)
         self.dragon_action = QAction("Ejderha uyarıları", menu, checkable=True)
+        self.jungler_action = QAction("Jungler takibi", menu, checkable=True)
+        calibrate_action = QAction("Minimap kalibrasyonu", menu)
         quit_action = QAction("Çıkış", menu)
         self.cursor_action.toggled.connect(self._cursor_toggled)
         self.dragon_action.toggled.connect(self._dragon_toggled)
+        self.jungler_action.toggled.connect(self._jungler_toggled)
+        if on_calibrate is not None:
+            calibrate_action.triggered.connect(on_calibrate)
         quit_action.triggered.connect(on_quit)
         menu.addAction(self.cursor_action)
         menu.addAction(self.dragon_action)
+        menu.addAction(self.jungler_action)
+        menu.addSeparator()
+        menu.addAction(calibrate_action)
         menu.addSeparator()
         menu.addAction(quit_action)
         self._menu = menu  # keep a reference: the tray does not own the menu
@@ -54,6 +63,7 @@ class LolTray(QSystemTrayIcon):
         for action, value in (
             (self.cursor_action, self._cursor_lock.enabled),
             (self.dragon_action, self._settings.dragon_alerts_enabled),
+            (self.jungler_action, self._settings.minimap_tracking_enabled),
         ):
             action.blockSignals(True)
             action.setChecked(value)
@@ -72,9 +82,13 @@ class LolTray(QSystemTrayIcon):
         self._settings.dragon_alerts_enabled = checked
         self._on_change()
 
+    def _jungler_toggled(self, checked: bool) -> None:
+        self._settings.minimap_tracking_enabled = checked
+        self._on_change()
 
-def build_tray(app, settings, cursor_lock, on_quit, on_change=lambda: None) -> LolTray:
-    tray = LolTray(settings, cursor_lock, on_quit, on_change)
+
+def build_tray(app, settings, cursor_lock, on_quit, on_change=lambda: None, on_calibrate=None) -> LolTray:
+    tray = LolTray(settings, cursor_lock, on_quit, on_change, on_calibrate)
     tray.setParent(app)
     tray.show()
     return tray

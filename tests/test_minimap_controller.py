@@ -1,0 +1,113 @@
+import numpy as np
+
+from lolhelper.config import Settings
+from lolhelper.minimap.calibrate import DEFAULT_MINIMAP_BP
+from lolhelper.minimap.controller import MinimapController
+from lolhelper.minimap.detect import Sighting
+from lolhelper.minimap.tracker import JunglerTracker
+from lolhelper.session import GameSession
+
+CLIENT = (0, 0, 5120, 1440)
+
+
+class FakeStore:
+    def __init__(self, missing=()):
+        self.missing, self.calls = set(missing), []
+
+    def icon(self, key, skin):
+        self.calls.append((key, skin))
+        return None if key in self.missing else np.zeros((8, 8, 3), np.uint8)
+
+
+class FakeWorker:
+    def __init__(self):
+        self.geoms, self.targets = [], []
+
+    def set_geometry(self, g):
+        self.geoms.append(g)
+
+    def set_targets(self, team, enemy_t, ally_t):
+        self.targets.append((team, set(enemy_t), set(ally_t)))
+
+
+class FakeOverlay:
+    def __init__(self):
+        self.geoms, self.views = [], []
+
+    def set_geometry(self, g):
+        self.geoms.append(g)
+
+    def set_view(self, v):
+        self.views.append(v)
+
+
+def make(settings=None, store=None):
+    s = settings or Settings(minimap_rect_bp=list(DEFAULT_MINIMAP_BP))
+    session = GameSession(s)
+    parts = dict(worker=FakeWorker(), overlay=FakeOverlay(), store=store or FakeStore())
+    tracker = JunglerTracker(s.jungler_speed, s.jungler_unknown_fraction)
+    c = MinimapController(s, parts["store"], parts["worker"], tracker, parts["overlay"], run_async=lambda fn: fn())
+    return c, session, parts, tracker
+
+
+def test_new_roster_loads_icons_and_targets_enemy_team(midgame):
+    c, session, parts, tracker = make()
+    session.on_raw(midgame, now=1.0)
+    c.on_raw(session, CLIENT, now=1.0)
+    team, enemies, allies = parts["worker"].targets[-1]
+    assert team == "CHAOS" and enemies == {"Graves", "Zed"} and allies == {"LeeSin", "Ahri"}
+    assert tracker.view(700).champion_key == "Graves"
+    assert parts["worker"].geoms[-1] is not None and parts["overlay"].geoms[-1] is not None
+
+
+def test_same_roster_is_loaded_once(midgame):
+    store = FakeStore()
+    c, session, parts, _ = make(store=store)
+    for t in (1.0, 1.5, 2.0):
+        session.on_raw(midgame, now=t)
+        c.on_raw(session, CLIENT, now=t)
+    assert len(parts["worker"].targets) == 1 and len(store.calls) == 4
+
+
+def test_missing_icon_is_left_out(midgame):
+    c, session, parts, _ = make(store=FakeStore(missing={"Zed"}))
+    session.on_raw(midgame, now=1.0)
+    c.on_raw(session, CLIENT, now=1.0)
+    assert parts["worker"].targets[-1][1] == {"Graves"}
+
+
+def test_no_calibration_hides_overlay_and_flags_need(midgame):
+    c, session, parts, _ = make(settings=Settings(minimap_rect_bp=[]))
+    session.on_raw(midgame, now=1.0)
+    c.on_raw(session, CLIENT, now=1.0)
+    assert parts["overlay"].geoms[-1] is None and parts["worker"].geoms[-1] is None
+    assert c.needs_calibration
+
+
+def test_tracking_disabled_hides_everything(midgame):
+    s = Settings(minimap_rect_bp=list(DEFAULT_MINIMAP_BP), minimap_tracking_enabled=False)
+    c, session, parts, _ = make(settings=s)
+    session.on_raw(midgame, now=1.0)
+    c.on_raw(session, CLIENT, now=1.0)
+    c.tick(now=1.2)
+    assert parts["overlay"].geoms[-1] is None and parts["overlay"].views[-1] is None
+
+
+def test_sightings_feed_tracker_with_game_clock(midgame):
+    c, session, parts, tracker = make()
+    session.on_raw(midgame, now=10.0)  # gameTime 700
+    c.on_raw(session, CLIENT, now=10.0)
+    c.on_sightings(10.5, [Sighting("Graves", "CHAOS", (5000.0, 5000.0), 0.95)])
+    c.tick(now=13.0)  # game clock capped at 702
+    v = parts["overlay"].views[-1]
+    assert v.status == "seen" and v.pos == (5000.0, 5000.0)
+
+
+def test_game_over_hides_overlay(midgame):
+    c, session, parts, _ = make()
+    session.on_raw(midgame, now=1.0)
+    c.on_raw(session, CLIENT, now=1.0)
+    for i in range(6):
+        session.on_raw(None, now=2.0 + i)
+    c.on_raw(session, CLIENT, now=8.0)
+    assert parts["overlay"].geoms[-1] is None and parts["worker"].geoms[-1] is None

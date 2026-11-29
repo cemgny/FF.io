@@ -49,6 +49,23 @@ def test_single_missed_poll_keeps_the_next_alert():
     assert g.on_raw(raw(240.8)) == [Alert("EJDERHA 60 SN", "big")]
 
 
+def test_game_clock_advances_and_caps():
+    g = GameSession(Settings())
+    assert g.game_clock(100.0) is None
+    g.on_raw(raw(300), now=50.0)
+    assert g.snapshot.game_time == 300
+    assert g.game_clock(50.4) == 300.4
+    assert g.game_clock(60.0) == 302.0  # capped: stale data must not run ahead forever
+
+
+def test_snapshot_cleared_when_game_gone():
+    g = GameSession(Settings())
+    g.on_raw(raw(300), now=1.0)
+    for i in range(6):
+        g.on_raw(None, now=2.0 + i)
+    assert g.snapshot is None and g.game_clock(10.0) is None
+
+
 def test_disabled_dragon_alerts_return_nothing():
     g = GameSession(Settings(dragon_alerts_enabled=False))
     g.on_raw(raw(230))

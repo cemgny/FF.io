@@ -21,12 +21,19 @@ from .cursorlock import CursorLock
 from .dragon import Alert
 from .hotkeys import HotkeyManager
 from .liveclient import LiveClientSource, ReplaySource, SnapshotSource
+from .minimap.calibrate import CalibrationWindow
+from .minimap.controller import MinimapController
+from .minimap.icons import IconStore
+from .minimap.overlay import MinimapOverlay
+from .minimap.tracker import JunglerTracker
+from .minimap.worker import VisionWorker
 from .overlay import AlertOverlay
 from .session import GameSession
 from .tray import build_tray
 
 log = logging.getLogger("lolhelper")
 CURSOR_TICK_MS = 100
+MINIMAP_TICK_MS = 200
 TOGGLE_FEEDBACK_MS = 1500
 
 
@@ -105,20 +112,63 @@ def main(argv: list[str] | None = None) -> int:
     poller = Poller(source, interval)
     hotkeys = HotkeyManager()
 
+    vision = VisionWorker(fps=settings.vision_fps)
+    minimap = MinimapController(
+        settings,
+        IconStore(settings_path().parent / "cache" / "icons"),
+        vision,
+        JunglerTracker(settings.jungler_speed, settings.jungler_unknown_fraction),
+        MinimapOverlay(),
+    )
+    calibration: dict[str, CalibrationWindow | None] = {"window": None}
+    calibration_offered = {"done": False}
+
     cursor_timer = QTimer()
+    minimap_timer = QTimer()
 
     def quit_app() -> None:
         safe_shutdown(
             cursor_timer.stop,  # first, so nothing re-clips the cursor during shutdown
             cursor_lock.release,
+            minimap_timer.stop,
             poller.stop,
+            vision.stop,
             lambda: poller.wait(2000),
+            lambda: vision.wait(2000),
             hotkeys.unregister_all,
             persist,
             app.quit,
         )
 
-    tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist)
+    def lol_client_rect():
+        hwnd = winutil.find_lol_window()
+        return winutil.get_client_rect(hwnd) if hwnd else None
+
+    def open_calibration() -> None:
+        if calibration["window"] is not None:
+            return
+        client = lol_client_rect()
+        if client is None:
+            g = app.primaryScreen().geometry()
+            client = (g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
+        cursor_lock.release()  # the user needs the mouse to draw the box
+        win = CalibrationWindow(client, settings.minimap_rect_bp)
+
+        def saved(bp: list[int]) -> None:
+            settings.minimap_rect_bp = bp
+            persist()
+            overlay.show_alert(Alert("MİNİMAP KAYDEDİLDİ", "big"), TOGGLE_FEEDBACK_MS)
+
+        def closed(*_args) -> None:
+            calibration["window"] = None
+
+        win.saved.connect(saved)
+        win.saved.connect(closed)
+        win.cancelled.connect(closed)
+        calibration["window"] = win
+        win.show()
+
+    tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration)
 
     def toggle_cursor_lock() -> None:
         settings.cursor_lock_enabled = cursor_lock.toggle()
@@ -136,27 +186,38 @@ def main(argv: list[str] | None = None) -> int:
     for spec, callback in (
         (settings.hotkey_cursor_lock, toggle_cursor_lock),
         (settings.hotkey_dragon, toggle_dragon),
+        (settings.hotkey_calibrate, open_calibration),
     ):
         if not hotkeys.register(spec, callback):
             tray.showMessage("LoL Helper", f"Kısayol kullanılamıyor: {spec}", QSystemTrayIcon.MessageIcon.Warning, 4000)
 
     def on_raw(raw) -> None:
-        alerts = session.on_raw(raw)
+        now = time.monotonic()
+        alerts = session.on_raw(raw, now=now)
         tray.set_status(session.state)
-        hwnd = winutil.find_lol_window()
-        if hwnd:
-            overlay.place_on(winutil.get_client_rect(hwnd))
+        client = lol_client_rect()
+        if client:
+            overlay.place_on(client)
         else:
             g = app.primaryScreen().geometry()
             overlay.place_on((g.x(), g.y(), g.x() + g.width(), g.y() + g.height()))
         for alert in alerts:
             log.info("uyarı: %s", alert.text)
             overlay.show_alert(alert, settings.alert_duration_ms)
+        minimap.on_raw(session, client, now)
+        if minimap.needs_calibration and settings.minimap_tracking_enabled and not calibration_offered["done"]:
+            calibration_offered["done"] = True
+            tray.showMessage("LoL Helper", "Minimap ayarlı değil — Ctrl+Alt+M ile kalibre et",
+                             QSystemTrayIcon.MessageIcon.Information, 6000)
 
     poller.raw.connect(on_raw)
+    vision.sightings.connect(minimap.on_sightings)
     cursor_timer.timeout.connect(cursor_lock.tick)
     cursor_timer.start(CURSOR_TICK_MS)
+    minimap_timer.timeout.connect(lambda: minimap.tick(time.monotonic()))
+    minimap_timer.start(MINIMAP_TICK_MS)
 
     poller.start()
+    vision.start()
     log.info("LoL Helper çalışıyor (%s)", f"replay: {args.replay}" if args.replay else "canlı")
     return app.exec()
