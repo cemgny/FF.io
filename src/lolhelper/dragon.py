@@ -80,14 +80,13 @@ class DragonAlerts:
         if rebase:
             return []
 
-        marks = set(self._s.dragon_thresholds) | set(range(1, self._s.dragon_countdown_from + 1)) | {0}
+        # No "spawned" alert: the game announces the spawn itself.
+        marks = set(self._s.dragon_thresholds) | set(range(1, self._s.dragon_countdown_from + 1))
         crossed = [m for m in marks if prev > m >= remaining]
         if not crossed:
             return []
         mark = min(crossed)
         prefix = "ELDER" if state.is_elder else "DRAGON"
-        if mark == 0:
-            return [Alert(f"{prefix} SPAWNED", "big")]
         if mark in self._s.dragon_thresholds:
             return [Alert(f"{prefix} IN {mark}s", "big")]
         return [Alert(f"{prefix} {mark}", "countdown")]

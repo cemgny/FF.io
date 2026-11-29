@@ -34,6 +34,7 @@ from .minimap.tracker import JunglerTracker
 from .minimap.worker import VisionWorker
 from .overlay import AlertOverlay
 from .session import GameSession
+from .sound import AlertSound
 from .tray import build_tray
 
 log = logging.getLogger("lolhelper")
@@ -111,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
 
     session = GameSession(settings)
     overlay = AlertOverlay()
+    sound = AlertSound(settings_path().parent / "cache" / "sounds")
     cursor_lock = CursorLock(winutil, enabled=settings.cursor_lock_enabled)
     atexit.register(winutil.clip_cursor, None)  # never leave the cursor trapped
 
@@ -237,6 +239,7 @@ def main(argv: list[str] | None = None) -> int:
         for alert in alerts:
             log.info("alert: %s", alert.text)
             overlay.show_alert(alert, settings.alert_duration_ms)
+            sound.play(alert, settings.sound_enabled, settings.sound_volume)
         hwnd = winutil.find_lol_window()
         minimap.on_raw(session, client, now, lol_in_front=bool(hwnd) and winutil.foreground_window() == hwnd)
         if minimap.needs_calibration and settings.minimap_tracking_enabled and not calibration_offered["done"]:

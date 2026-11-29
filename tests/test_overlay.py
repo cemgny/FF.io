@@ -49,3 +49,30 @@ def test_overlays_are_excluded_from_screen_capture(qtbot, monkeypatch):
     qtbot.addWidget(o)
     o.show_alert(Alert("X", "big"), 200)
     assert ("exclude", int(o.winId())) in calls and ("click", int(o.winId())) in calls
+
+
+def _ink_rows(o):
+    from PySide6.QtGui import QColor, QImage
+
+    img = QImage(o.width(), o.height(), QImage.Format.Format_ARGB32)
+    img.fill(QColor(0, 0, 0, 0))
+    o.render(img)
+    rows = [y for y in range(0, o.height(), 2) if any(img.pixelColor(x, y).alpha() > 0 for x in range(0, o.width(), 4))]
+    return rows
+
+
+def test_alert_sits_where_the_game_announces_at_announcement_size(qtbot):
+    o = AlertOverlay()
+    qtbot.addWidget(o)
+    o.place_on((0, 0, 2560, 1440))
+    o.show_alert(Alert("DRAGON IN 30s", "big"), 2000)
+    rows = _ink_rows(o)
+    top, bottom = min(rows), max(rows)
+    assert 0.15 * 1440 <= top and bottom <= 0.26 * 1440  # upper middle, not the centre of the screen
+    assert 25 <= bottom - top <= 70  # about the size of the game's own announcements
+
+
+def test_alert_uses_league_like_font(qapp):
+    from lolhelper.overlay import ALERT_FONT_FAMILY, load_fonts
+
+    assert load_fonts() and ALERT_FONT_FAMILY == "Cinzel"

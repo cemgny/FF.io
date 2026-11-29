@@ -104,3 +104,9 @@ def test_invalid_json_falls_back_without_overwriting(tmp_path):
     p.write_text("{ bozuk", encoding="utf-8")
     assert load_settings(p) == Settings()
     assert p.read_text(encoding="utf-8") == "{ bozuk"
+
+
+def test_sound_volume_range(tmp_path):
+    p = tmp_path / "settings.json"
+    p.write_text('{"sound_volume": 150}', encoding="utf-8")
+    assert load_settings(p).sound_volume == 70

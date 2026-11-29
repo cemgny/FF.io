@@ -39,6 +39,8 @@ class LolTray(QSystemTrayIcon):
         self.dragon_action = QAction("Dragon alerts", menu, checkable=True)
         self.jungler_action = QAction("Jungler tracking", menu, checkable=True)
         self.champ_action = QAction("Champion select", menu, checkable=True)
+        self.sound_action = QAction("Sound", menu, checkable=True)
+        self.sound_action.toggled.connect(self._sound_toggled)
         self.champ_action.toggled.connect(self._champ_toggled)
         calibrate_action = QAction("Calibrate minimap", menu)
         quit_action = QAction("Quit", menu)
@@ -52,6 +54,7 @@ class LolTray(QSystemTrayIcon):
         menu.addAction(self.dragon_action)
         menu.addAction(self.jungler_action)
         menu.addAction(self.champ_action)
+        menu.addAction(self.sound_action)
         menu.addSeparator()
         menu.addAction(calibrate_action)
         menu.addSeparator()
@@ -68,6 +71,7 @@ class LolTray(QSystemTrayIcon):
             (self.dragon_action, self._settings.dragon_alerts_enabled),
             (self.jungler_action, self._settings.minimap_tracking_enabled),
             (self.champ_action, self._settings.champ_select_enabled),
+            (self.sound_action, self._settings.sound_enabled),
         ):
             action.blockSignals(True)
             action.setChecked(value)
@@ -84,6 +88,10 @@ class LolTray(QSystemTrayIcon):
 
     def _dragon_toggled(self, checked: bool) -> None:
         self._settings.dragon_alerts_enabled = checked
+        self._on_change()
+
+    def _sound_toggled(self, checked: bool) -> None:
+        self._settings.sound_enabled = checked
         self._on_change()
 
     def _champ_toggled(self, checked: bool) -> None:

@@ -59,7 +59,7 @@ def test_threshold_sequence():
         texts += [x.text for x in a.update(snap(t))]
     assert texts[:3] == ["DRAGON IN 60s", "DRAGON IN 30s", "DRAGON IN 15s"]
     assert texts[3:13] == [f"DRAGON {n}" for n in range(10, 0, -1)]
-    assert texts[13] == "DRAGON SPAWNED" and len(texts) == 14
+    assert len(texts) == 13  # no "spawned" alert: the game announces the spawn itself
 
 
 def test_alert_kinds():
@@ -68,7 +68,7 @@ def test_alert_kinds():
     for t in range(230, 302):
         for x in a.update(snap(t)):
             kinds[x.text] = x.kind
-    assert kinds["DRAGON IN 60s"] == "big" and kinds["DRAGON 5"] == "countdown" and kinds["DRAGON SPAWNED"] == "big"
+    assert kinds["DRAGON IN 60s"] == "big" and kinds["DRAGON 5"] == "countdown" and "DRAGON SPAWNED" not in kinds
 
 
 def test_elder_texts():
@@ -77,7 +77,7 @@ def test_elder_texts():
     texts = []
     for t in range(1890, 1962):
         texts += [x.text for x in a.update(snap(t, kills=kills))]
-    assert texts[0] == "ELDER IN 60s" and texts[-1] == "ELDER SPAWNED"
+    assert texts[0] == "ELDER IN 60s" and texts[-1] == "ELDER 1"
 
 
 def test_no_alerts_on_first_update_mid_window():

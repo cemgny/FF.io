@@ -41,6 +41,8 @@ class Settings:
     stats_tier: str = "emerald_plus"
     champ_select_enabled: bool = True
     league_dir: str = ""
+    sound_enabled: bool = True
+    sound_volume: int = 70
 
 
 # Largest sensible value per numeric field.
@@ -48,12 +50,14 @@ _MAXIMUMS: dict[str, float] = {
     "vision_fps": 15,
     "minimap_rect_bp": 10000,
     "jungler_unknown_fraction": 1.0,
+    "sound_volume": 100,
 }
 
 # Smallest sensible value per numeric field; anything lower falls back to the default.
 _MINIMUMS: dict[str, float] = {
     "minimap_rect_bp": 0,
     "rune_page_id": 0,
+    "sound_volume": 0,
     "vision_fps": 1,
     "jungler_speed": 100,
     "jungler_unknown_fraction": 0.05,
