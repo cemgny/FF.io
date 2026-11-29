@@ -15,6 +15,8 @@ from .geometry import lane_of
 from .hud import LaneView
 from .state import MissTracker, back_advice, lane_of_position, my_lane, push_read, wave_timer
 
+POSITION_LABEL = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "SUP"}
+
 LANER_STALE_S = 5.0
 
 
@@ -83,8 +85,8 @@ class LaneController(QObject):
         self._minions = list(dots)
 
     def on_sightings(self, t: float, sightings: list) -> None:
-        if self._session is None or self._session.snapshot is None:
-            return
+        if self._session is None or self._session.snapshot is None or not self._front:
+            return  # frames taken while another app is in front show that app, not the minimap
         clock = self._session.game_clock(t)
         snap = self._session.snapshot
         me = snap.active_player
@@ -92,19 +94,20 @@ class LaneController(QObject):
             return
         my_team = me.team
         for s in sightings:
-            if s.team != my_team:
+            if s.team != my_team and s.champion_key:
                 self._enemy_seen[s.champion_key] = clock
-        if not self._s.miss_alerts_enabled:
-            return
-        enemy_laners = {p.champion_key: lane for p in snap.players
-                        if p.team and p.team != my_team and (lane := lane_of_position(p.position))}
+        enemy_laners = {p.champion_key: label for p in snap.players
+                        if p.team and p.team != my_team and (label := POSITION_LABEL.get(p.position.upper()))}
         ally_in_lane: dict[str, bool] = {}
         for s in sightings:
-            if s.team == my_team and (lane := lane_of(s.map_xy)):
+            if s.team == my_team and s.champion_key and (lane := lane_of(s.map_xy)):
                 ally_in_lane[lane] = True
         dead = {p.champion_key for p in snap.players if p.team != my_team and p.is_dead}
-        for lane in self._miss.update(clock, sightings, enemy_laners, ally_in_lane, dead):
-            alert = Alert(f"{lane} MISSING", "big")
+        missing = self._miss.update(clock, sightings, enemy_laners, ally_in_lane, dead)  # always keep it current
+        if not self._s.miss_alerts_enabled:
+            return
+        for label in missing:
+            alert = Alert(f"{label} MISSING", "big")
             self._show_alert(alert)
             self._play_sound(alert)
 

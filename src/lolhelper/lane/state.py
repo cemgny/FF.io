@@ -104,24 +104,42 @@ def back_advice(hp_frac: float, mana_frac: float | None, lane: str, next_buy: tu
     return None
 
 
+LABEL_LANE = {"TOP": "TOP", "MID": "MID", "BOT": "BOT", "SUP": "BOT"}
+COVER_RADIUS = 1900.0   # ~1.5 icon diameters: another icon here may be hiding the laner
+VANISH_WINDOW_S = 2.0   # an ally must still be in the lane this soon after the laner disappears
+FRAME_GAP_S = 2.0       # no frames for longer than this (alt-tab, tracking off): pause the clock
+
+
 class MissTracker:
-    """An enemy laner seen in their lane, then unseen for a while, with an ally there to see them."""
+    """An enemy laner seen in their lane, then unseen for a while, with an ally there to see it happen.
+
+    Silent when unsure: a laner possibly hidden under another icon is not missing, nor is one whose lane
+    lost our vision at the same moment (our laner recalled or died), and gaps in the frames do not count.
+    """
 
     def __init__(self, min_unseen_s: float = 10.0, earliest_s: float = 90.0):
         self._min = min_unseen_s
         self._earliest = earliest_s
         self._last_seen: dict[str, float] = {}
+        self._last_pos: dict[str, tuple[float, float]] = {}
         self._in_lane: dict[str, bool] = {}
         self._watched: dict[str, bool] = {}
         self._alerted: set[str] = set()
+        self._last_update: float | None = None
 
     def update(self, game_time: float, sightings: list[Sighting], enemy_laners: dict[str, str],
                ally_in_lane: dict[str, bool], dead: set[str]) -> list[str]:
+        if self._last_update is not None and game_time - self._last_update > FRAME_GAP_S:
+            gap = game_time - self._last_update
+            self._last_seen = {k: v + gap for k, v in self._last_seen.items()}
+        self._last_update = game_time
         seen = {s.champion_key: s for s in sightings if s.champion_key in enemy_laners}
         missing: list[str] = []
-        for key, lane in enemy_laners.items():
+        for key, label in enemy_laners.items():
+            lane = LABEL_LANE.get(label, label)
             if key in seen:
                 self._last_seen[key] = game_time
+                self._last_pos[key] = seen[key].map_xy
                 self._in_lane[key] = lane_of(seen[key].map_xy) == lane
                 self._watched[key] = bool(ally_in_lane.get(lane))
                 self._alerted.discard(key)
@@ -131,11 +149,20 @@ class MissTracker:
                 self._in_lane[key] = False
                 continue
             last = self._last_seen.get(key)
-            if (last is None or game_time < self._earliest or key in self._alerted
-                    or not self._in_lane.get(key) or not self._watched.get(key)):
+            if last is None:
+                continue
+            pos = self._last_pos.get(key)
+            if pos is not None and any(math.hypot(s.map_xy[0] - pos[0], s.map_xy[1] - pos[1]) <= COVER_RADIUS
+                                       for s in sightings):
+                self._last_seen[key] = game_time  # possibly hidden under another icon right there
+                continue
+            if game_time - last <= VANISH_WINDOW_S and not ally_in_lane.get(lane):
+                self._watched[key] = False  # our side lost vision of that lane at the same moment
+            if (game_time < self._earliest or key in self._alerted or not self._in_lane.get(key)
+                    or not self._watched.get(key)):
                 continue
             if game_time - last >= self._min:
                 self._alerted.add(key)
-                if lane not in missing:
-                    missing.append(lane)
+                if label not in missing:
+                    missing.append(label)
         return missing

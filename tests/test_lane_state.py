@@ -118,11 +118,16 @@ MID_POINT = MID_AT(0.5)
 def test_miss_fires_once_until_seen_again():
     m = MissTracker()
     assert m.update(200.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set()) == []
-    assert m.update(205.0, [], LANERS, {"MID": True}, set()) == []
-    assert m.update(210.5, [], LANERS, {"MID": True}, set()) == ["MID"]
-    assert m.update(215.0, [], LANERS, {"MID": True}, set()) == []
-    m.update(220.0, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
-    assert m.update(231.0, [], LANERS, {"MID": True}, set()) == ["MID"]
+    alerts = []
+    for i in range(1, 22):                       # frames twice a second, Zed gone, ally still in mid
+        alerts += m.update(200.0 + i * 0.5, [], LANERS, {"MID": True}, set())
+    assert alerts == ["MID"]
+    assert m.update(211.0, [], LANERS, {"MID": True}, set()) == []
+    m.update(211.5, [sighting("Zed", MID_POINT)], LANERS, {"MID": True}, set())
+    again = []
+    for i in range(1, 22):
+        again += m.update(211.5 + i * 0.5, [], LANERS, {"MID": True}, set())
+    assert again == ["MID"]
 
 
 def test_no_miss_without_ally_vision():
@@ -141,3 +146,52 @@ def test_no_miss_before_130_or_when_dead_or_seen_outside_lane():
     m = MissTracker()
     m.update(200.0, [sighting("Zed", (2000.0, 12000.0))], LANERS, {"MID": True}, set())  # roaming already
     assert m.update(215.0, [], LANERS, {"MID": True}, set()) == []
+
+
+def unknown_ring(xy, team="CHAOS"):
+    return Sighting("", team, xy, 0.0)
+
+
+ALLY_MID = Sighting("Ally", "ORDER", MID_AT(0.33), 0.95)  # in mid, not on top of Zed
+
+
+def run(m, frames, laners=LANERS, ally=None):
+    """frames: list of (time, sightings, ally_in_lane). Returns all alerts."""
+    out = []
+    for t, sights, ally_flag in frames:
+        out += m.update(t, sights, laners, {"MID": ally_flag} if ally is None else ally, set())
+    return out
+
+
+def test_hidden_under_another_icon_is_not_missing():
+    m = MissTracker()
+    frames = [(200.0, [sighting("Zed", MID_POINT), ALLY_MID], True)]
+    frames += [(200.0 + i * 0.5, [unknown_ring((MID_POINT[0] + 300, MID_POINT[1])), ALLY_MID], True) for i in range(1, 40)]
+    assert run(m, frames) == []
+
+
+def test_ally_leaving_at_the_same_moment_disarms():
+    m = MissTracker()
+    frames = [(200.0, [sighting("Zed", MID_POINT), ALLY_MID], True)]
+    frames += [(200.0 + i * 0.5, [], False) for i in range(1, 30)]   # I recalled: no vision any more
+    assert run(m, frames) == []
+
+
+def test_gap_in_frames_pauses_the_unseen_clock():
+    m = MissTracker()
+    frames = [(200.0, [sighting("Zed", MID_POINT), ALLY_MID], True), (200.5, [ALLY_MID], True)]
+    frames += [(215.0, [ALLY_MID], True)]                               # 14.5 s without frames (alt-tab)
+    frames += [(215.0 + i * 0.5, [ALLY_MID], True) for i in range(1, 18)]
+    alerts = run(m, frames)
+    assert alerts == []
+    assert run(m, [(225.5, [ALLY_MID], True)]) == ["MID"]
+
+
+def test_support_gets_its_own_label():
+    m = MissTracker()
+    laners = {"Sona": "SUP"}
+    bot = (8000.0, 1100.0)
+    ally_bot = Sighting("Ally", "ORDER", (5500.0, 1100.0), 0.95)
+    frames = [(200.0, [sighting("Sona", bot), ally_bot], True)]
+    frames += [(200.0 + i * 0.5, [ally_bot], True) for i in range(1, 22)]
+    assert run(m, frames, laners=laners, ally={"BOT": True}) == ["SUP"]

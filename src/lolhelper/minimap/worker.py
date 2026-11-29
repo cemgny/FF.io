@@ -11,7 +11,7 @@ import numpy as np
 from PySide6.QtCore import QThread, Signal
 
 from ..lane.minions import find_minions
-from .detect import detect
+from .detect import detect_frame
 from .geometry import MinimapGeometry, Rect
 
 log = logging.getLogger(__name__)
@@ -70,10 +70,11 @@ class VisionWorker(QThread):
         if self._grab is None:
             self._grab = MssGrab()
         img = self._grab(geom.rect)
-        found = detect(img, geom, team, enemy_t, ally_t)
+        found, candidates = detect_frame(img, geom, team, enemy_t, ally_t)
         t = time.monotonic()
-        self.sightings.emit(t, found)
-        self.minions.emit(t, find_minions(img, geom, "ORDER" if team == "CHAOS" else "CHAOS"))
+        self.sightings.emit(t, found)  # includes nameless rings ("" key) for icons that could not be identified
+        ally = "ORDER" if team == "CHAOS" else "CHAOS"
+        self.minions.emit(t, find_minions(img, geom, ally, exclude=[(c.x, c.y) for c in candidates]))
         return found
 
     def run(self) -> None:

@@ -136,6 +136,31 @@ class IconMatcher:
         return key, best, x, y
 
 
+def detect_frame(
+    img: np.ndarray,
+    geom: MinimapGeometry,
+    enemy_team: str,
+    enemy_templates: dict[str, np.ndarray],
+    ally_templates: dict[str, np.ndarray],
+) -> tuple[list[Sighting], list[Candidate]]:
+    """Named sightings (one per team+champion) plus nameless ones for rings that could not be identified
+    (e.g. an icon half under another one), and the raw candidates (to keep minion dots out of icons)."""
+    radius = geom.icon_radius
+    ally_team = "ORDER" if enemy_team == "CHAOS" else "CHAOS"
+    matchers = {"red": (IconMatcher(enemy_templates, radius), enemy_team), "blue": (IconMatcher(ally_templates, radius), ally_team)}
+    found, unknown = [], []
+    candidates = find_candidates(img, radius)
+    for cand in candidates:
+        matcher, team = matchers[cand.ring]
+        hit = matcher.locate(img, cand)
+        if hit is not None:
+            key, score, x, y = hit
+            found.append(Sighting(key, team, geom.px_to_map(x, y), score))
+        else:
+            unknown.append(Sighting("", team, geom.px_to_map(cand.x, cand.y), 0.0))
+    return keep_best(found) + unknown, candidates
+
+
 def detect(
     img: np.ndarray,
     geom: MinimapGeometry,
@@ -143,17 +168,9 @@ def detect(
     enemy_templates: dict[str, np.ndarray],
     ally_templates: dict[str, np.ndarray],
 ) -> list[Sighting]:
-    radius = geom.icon_radius
-    ally_team = "ORDER" if enemy_team == "CHAOS" else "CHAOS"
-    matchers = {"red": (IconMatcher(enemy_templates, radius), enemy_team), "blue": (IconMatcher(ally_templates, radius), ally_team)}
-    found = []
-    for cand in find_candidates(img, radius):
-        matcher, team = matchers[cand.ring]
-        hit = matcher.locate(img, cand)
-        if hit is not None:
-            key, score, x, y = hit
-            found.append(Sighting(key, team, geom.px_to_map(x, y), score))
-    return keep_best(found)
+    """Named sightings only (one per team+champion)."""
+    sightings, _ = detect_frame(img, geom, enemy_team, enemy_templates, ally_templates)
+    return [s for s in sightings if s.champion_key]
 
 
 def keep_best(sightings: list[Sighting]) -> list[Sighting]:

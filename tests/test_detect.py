@@ -112,3 +112,29 @@ def test_single_template_needs_a_higher_score():
     flat = np.full((100, 100, 3), 120, np.uint8)  # textureless patch: CCORR still scores ~0.8-0.9
     hit = m.identify(flat, Candidate(50, 50, "red"))
     assert hit is None or hit[1] >= MIN_SCORE_SINGLE
+
+
+def test_unidentified_rings_are_reported_without_a_name():
+    from lolhelper.minimap.detect import detect_frame
+
+    img = load_frame(FRAMES[2])
+    geom = MinimapGeometry((0, 0, img.shape[1], img.shape[0]))
+    sightings, candidates = detect_frame(img, geom, "CHAOS", {}, ALLY_T)   # no enemy icons loaded
+    unknown = [s for s in sightings if s.champion_key == "" and s.team == "CHAOS"]
+    assert len(unknown) >= 2 and candidates
+    named, _ = detect_frame(img, geom, "CHAOS", ENEMY_T, ALLY_T)
+    assert {"Sion", "Sona"} <= {s.champion_key for s in named}
+
+
+def test_minions_never_inside_champion_icons():
+    from lolhelper.lane.minions import find_minions
+    from lolhelper.minimap.detect import detect_frame
+
+    for name in FRAMES:
+        img = load_frame(name)
+        geom = MinimapGeometry((0, 0, img.shape[1], img.shape[0]))
+        _, candidates = detect_frame(img, geom, "CHAOS", ENEMY_T, ALLY_T)
+        dots = find_minions(img, geom, "ORDER", exclude=[(c.x, c.y) for c in candidates])
+        for d in dots:
+            x, y = geom.map_to_px(*d.xy)
+            assert all((x - c.x) ** 2 + (y - c.y) ** 2 > (geom.icon_radius + 1) ** 2 for c in candidates)

@@ -95,33 +95,67 @@ def test_disabled_setting_hides_hud():
 def test_miss_alert_and_sound():
     c, _, alerts, sounds = make()
     session = feed(c, game(t=300.0), now=100.0)
-    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
-    for t in (102.0, 105.0, 109.0):
+    ally = Sighting("ChampA1", "ORDER", MID(0.33), 0.95)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), ally])
+    t = 100.0
+    while t < 109.0:  # last frame at 109.5: 9.5 s unseen
+        t += 0.5
         session.on_raw(game(t=300.0 + (t - 100.0)), now=t)
-        c.on_sightings(t, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+        c.on_sightings(t, [ally])
     assert alerts == []
-    session.on_raw(game(t=311.0), now=111.0)
-    c.on_sightings(111.0, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    while t < 111.0:
+        t += 0.5
+        session.on_raw(game(t=300.0 + (t - 100.0)), now=t)
+        c.on_sightings(t, [ally])
     assert [a.text for a in alerts] == ["MID MISSING"] and len(sounds) == 1
 
 
 def test_miss_alerts_can_be_turned_off():
     c, _, alerts, _ = make(Settings(miss_alerts_enabled=False))
     session = feed(c, game(t=300.0), now=100.0)
-    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
-    session.on_raw(game(t=315.0), now=115.0)
-    c.on_sightings(115.0, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    ally = Sighting("ChampA1", "ORDER", MID(0.33), 0.95)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), ally])
+    for i in range(1, 31):
+        session.on_raw(game(t=300.0 + i * 0.5), now=100.0 + i * 0.5)
+        c.on_sightings(100.0 + i * 0.5, [ally])
     assert alerts == []
 
 
 def test_miss_alerts_for_every_lane_even_as_jungler():
     c, hud, alerts, _ = make()
-    r = game(position="JUNGLE", t=300.0, enemy_mid_pos="TOP")   # B1 (Zed) plays TOP, I am the jungler
-    session = feed(c, r, now=100.0)
-    top = (1100.0, 9000.0)
-    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", top, 0.95), Sighting("ChampA2", "ORDER", (1100.0, 8000.0), 0.95)])
-    session.on_raw(game(position="JUNGLE", t=311.0, enemy_mid_pos="TOP"), now=111.0)
-    c.on_sightings(111.0, [Sighting("ChampA2", "ORDER", (1100.0, 8000.0), 0.95)])
+    session = feed(c, game(position="JUNGLE", t=300.0, enemy_mid_pos="TOP"), now=100.0)   # B1 (Zed) plays TOP
+    ally = Sighting("ChampA2", "ORDER", (1100.0, 6500.0), 0.95)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", (1100.0, 9000.0), 0.95), ally])
+    t = 100.0
+    while t < 111.0:
+        t += 0.5
+        session.on_raw(game(position="JUNGLE", t=300.0 + (t - 100.0), enemy_mid_pos="TOP"), now=t)
+        c.on_sightings(t, [ally])
     assert [a.text for a in alerts] == ["TOP MISSING"]
-    c.tick(111.0)
+    c.tick(t)
     assert hud.views[-1] is None  # no lane HUD for a jungler, but the alert still came
+
+
+def test_no_miss_alerts_from_frames_taken_while_alt_tabbed():
+    c, _, alerts, _ = make()
+    session = feed(c, game(t=300.0), now=100.0)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    for t in range(101, 125):
+        session.on_raw(game(t=300.0 + (t - 100.0)), now=float(t))
+        c.on_raw(session, float(t), lol_in_front=False, anchor=(1000, 800, 44))
+        c.on_sightings(float(t), [])                      # the capture shows another app
+    assert alerts == []
+
+
+def test_re_enabling_miss_alerts_does_not_burst():
+    s = Settings(miss_alerts_enabled=False)
+    c, _, alerts, _ = make(s)
+    session = feed(c, game(t=300.0), now=100.0)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    for t in range(101, 116):
+        session.on_raw(game(t=300.0 + (t - 100.0)), now=float(t))
+        c.on_sightings(float(t), [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    s.miss_alerts_enabled = True
+    session.on_raw(game(t=316.0), now=116.0)
+    c.on_sightings(116.0, [Sighting("ChampA1", "ORDER", MID(0.45), 0.95)])
+    assert alerts == []   # it went missing while alerts were off: no stale alert on re-enable
