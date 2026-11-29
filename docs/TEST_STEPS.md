@@ -26,8 +26,9 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 
 ## 2. Oyun içi (Practice Tool veya botlara karşı, Kenarlıksız mod)
 
-- [ ] **Ejderha:** 4:00'te üst-ortada "DRAGON IN 60s" (LoL duyuru stilinde) + yumuşak çan; son saniyelerde geri sayım
-      ve tık sesi; doğunca uyarı yok (oyun zaten duyuruyor).
+- [ ] **Ejderha:** 4:00'te üst-ortada "DRAGON IN 60s" (LoL duyuru stilinde) + **ejderha kükremesi** (60/30/15 sn ve
+      Elder'da); son saniyelerde geri sayım ve tık sesi; doğunca uyarı yok (oyun zaten duyuruyor). MISS uyarıları
+      kükremez, kendi çan sesini çalar.
 - [ ] **Objektif kareleri:** Tepsi → **Move objective timers** → kareleri yetenek çubuğunun yanına sürükle → tekrar
       tıklayıp kilitle. Ejderha karesi saat yönünde açılan karartmayla geri sayıyor; 8:00'de böcek karesi "UP";
       böceklerden sonra Herald, sonra Baron.
