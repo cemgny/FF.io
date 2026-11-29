@@ -43,6 +43,15 @@ class Settings:
     league_dir: str = ""
     sound_enabled: bool = True
     sound_volume: int = 70
+    objective_tiles_enabled: bool = True
+    objective_tiles_bp: list[int] = field(default_factory=list)
+    objective_tile_px: int = 44
+    grubs_spawn_s: float = 480.0
+    grubs_leave_s: float = 885.0
+    herald_spawn_s: float = 900.0
+    herald_leave_s: float = 1185.0
+    baron_spawn_s: float = 1200.0
+    baron_respawn_s: float = 360.0
 
 
 # Largest sensible value per numeric field.
@@ -51,6 +60,8 @@ _MAXIMUMS: dict[str, float] = {
     "minimap_rect_bp": 10000,
     "jungler_unknown_fraction": 1.0,
     "sound_volume": 100,
+    "objective_tiles_bp": 10000,
+    "objective_tile_px": 128,
 }
 
 # Smallest sensible value per numeric field; anything lower falls back to the default.
@@ -58,6 +69,14 @@ _MINIMUMS: dict[str, float] = {
     "minimap_rect_bp": 0,
     "rune_page_id": 0,
     "sound_volume": 0,
+    "objective_tiles_bp": 0,
+    "objective_tile_px": 16,
+    "grubs_spawn_s": 1,
+    "grubs_leave_s": 1,
+    "herald_spawn_s": 1,
+    "herald_leave_s": 1,
+    "baron_spawn_s": 1,
+    "baron_respawn_s": 1,
     "vision_fps": 1,
     "jungler_speed": 100,
     "jungler_unknown_fraction": 0.05,

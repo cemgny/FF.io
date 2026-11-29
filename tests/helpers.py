@@ -21,7 +21,7 @@ def _kill_event(i: int, kill: tuple) -> dict:
     }
 
 
-def raw(game_time: float, kills=(), mode: str = "CLASSIC", map_number: int = 11) -> dict:
+def raw(game_time: float, kills=(), mode: str = "CLASSIC", map_number: int = 11, extra_events=()) -> dict:
     players = []
     for team, names in (("ORDER", ORDER), ("CHAOS", CHAOS)):
         for name in names:
@@ -42,6 +42,7 @@ def raw(game_time: float, kills=(), mode: str = "CLASSIC", map_number: int = 11)
             )
     events = [{"EventID": 0, "EventName": "GameStart", "EventTime": 0.0}]
     events += [_kill_event(i + 1, k) for i, k in enumerate(kills)]
+    events += [dict(e, EventID=100 + i) for i, e in enumerate(extra_events)]
     return {
         "activePlayer": {"riotId": "A1#TST", "currentGold": 500.0},
         "allPlayers": players,
@@ -50,8 +51,8 @@ def raw(game_time: float, kills=(), mode: str = "CLASSIC", map_number: int = 11)
     }
 
 
-def snap(game_time: float, kills=(), mode: str = "CLASSIC", map_number: int = 11) -> GameSnapshot:
-    s = parse_snapshot(raw(game_time, kills, mode, map_number))
+def snap(game_time: float, kills=(), mode: str = "CLASSIC", map_number: int = 11, extra_events=()) -> GameSnapshot:
+    s = parse_snapshot(raw(game_time, kills, mode, map_number, extra_events))
     assert s is not None
     return s
 
