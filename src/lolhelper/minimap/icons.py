@@ -12,6 +12,8 @@ import cv2
 import numpy as np
 import requests
 
+from ..fileutil import atomic_write
+
 log = logging.getLogger(__name__)
 
 CDN = "https://raw.communitydragon.org/latest/game/assets/characters/{key}/hud/{name}"
@@ -76,9 +78,7 @@ class IconStore:
         if img is None:
             log.warning("icon %s is not a valid image", name)
             return cached
-        tmp = path.with_name(name + ".tmp")
-        tmp.write_bytes(data)
-        os.replace(tmp, path)
+        atomic_write(path, data)
         miss.unlink(missing_ok=True)
         return img
 

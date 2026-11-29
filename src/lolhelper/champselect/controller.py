@@ -23,6 +23,7 @@ def start_thread(fn: Callable[[], None]) -> None:
 
 class ChampSelectController(QObject):
     _view_ready = Signal(object)
+    _view_failed = Signal(object)
     _choices_ready = Signal(object)
     _import_done = Signal(object)
 
@@ -46,12 +47,22 @@ class ChampSelectController(QObject):
         self._choices: list[tuple[int, str]] | None = None
         self._status = ""
         self._busy = False
+        self._job_lock = threading.Lock()   # one view build at a time; the newest session state wins
+        self._latest: ChampSelectState | None = None
+        self._computing = False
+        self._reload_static = True
+        self._phase = "None"
         self._view_ready.connect(self._on_view)
+        self._view_failed.connect(self._on_view_failed)
         self._choices_ready.connect(self._on_choices)
         self._import_done.connect(self._on_import_done)
 
     # ---- session -> view ---------------------------------------------------------------
     def on_lcu(self, phase: str, session: dict | None) -> None:
+        entering = phase == "ChampSelect" and self._phase != "ChampSelect"
+        self._phase = phase
+        if entering:
+            self._reload_static = True  # pick up a new patch's champions/items in a long-running app
         if phase != "ChampSelect" or not self._s.champ_select_enabled:
             self._state, self._view, self._choices, self._status = None, None, None, ""
             self._panel.hide()
@@ -59,21 +70,49 @@ class ChampSelectController(QObject):
         state = parse_session(session)
         if state is None or state == self._state:
             return
+        if self._state is not None and state.my_champion != self._state.my_champion:
+            self._status = ""  # an old "Runes imported" must not describe the new champion
         self._state = state
+        with self._job_lock:
+            self._latest = state
+            if self._computing:
+                return  # the running worker will pick the newest state up
+            self._computing = True
+        self._run(self._build_views)
 
-        def work() -> None:
+    def _build_views(self) -> None:
+        while True:
+            with self._job_lock:
+                state = self._latest
             try:
                 view = build_view(state, self._stats_for_patch())
-                self._images.prefetch(view_icon_urls(view, self._static))  # icons on disk before showing
             except Exception:  # noqa: BLE001 - bad data must not kill the panel
                 log.exception("champion select view failed")
+                with self._job_lock:
+                    if self._latest is not state:
+                        continue
+                    self._computing = False
+                self._view_failed.emit(state)
                 return
+            self._view_ready.emit((state, view))  # text first, icons as they arrive
+            try:
+                self._images.prefetch(view_icon_urls(view, self._static))
+            except Exception:  # noqa: BLE001
+                log.exception("icon download failed")
+            with self._job_lock:
+                if self._latest is not state:
+                    continue
+                self._computing = False
             self._view_ready.emit((state, view))
+            return
 
-        self._run(work)
+    def _on_view_failed(self, state) -> None:
+        if state == self._state:
+            self._state = None  # the next poll (0.7 s) builds it again
 
     def _stats_for_patch(self):
-        if not self._static.version:
+        if self._reload_static or not self._static.version:
+            self._reload_static = False
             self._static.load()
         if self._stats is None or self._stats_version != self._static.version:
             self._stats = self._stats_factory(self._static.version)
@@ -96,6 +135,11 @@ class ChampSelectController(QObject):
 
     # ---- clicks -> client writes -------------------------------------------------------
     def on_import_all(self) -> None:
+        with self._job_lock:
+            pending = self._computing and self._latest is not None and self._latest.my_champion != (
+                self._view.build.champion_id if self._view is not None and self._view.build else None)
+        if pending:
+            return  # a newer champion is still being looked up: never import the previous one's build
         if self._busy or self._view is None or self._view.build is None or self._state is None:
             return
         if not self._s.rune_page_id:

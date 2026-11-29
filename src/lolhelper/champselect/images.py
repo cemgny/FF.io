@@ -13,6 +13,7 @@ from pathlib import Path
 
 from PySide6.QtGui import QImage
 
+from ..fileutil import atomic_write
 from .ddragon import http_get
 
 
@@ -40,10 +41,7 @@ class ImageStore:
         data = self._fetch(url)
         if not data or QImage.fromData(data).isNull():
             return None
-        p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_name(p.name + ".tmp")
-        tmp.write_bytes(data)
-        os.replace(tmp, p)
+        atomic_write(p, data)
         return p
 
     def prefetch(self, urls: Iterable[str | None]) -> None:

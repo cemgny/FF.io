@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..fileutil import atomic_write
 from .ddragon import http_get
 
 log = logging.getLogger(__name__)
@@ -87,10 +88,7 @@ class StatsService:
         raw = self._fetch(url)
         data = _parse(raw)
         if data is not None:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(name + ".tmp")
-            tmp.write_bytes(raw)
-            os.replace(tmp, path)
+            atomic_write(path, raw)
             return data, False
         return (cached, True) if cached is not None else (None, False)
 

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import requests
 
+from ..fileutil import atomic_write
+
 log = logging.getLogger(__name__)
 
 BASE = "https://ddragon.leagueoflegends.com"
@@ -79,10 +81,7 @@ def _version_tuple(v: str) -> tuple[int, ...]:
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+    atomic_write(path, data)
 
 
 class StaticData:
@@ -115,7 +114,7 @@ class StaticData:
         for version in candidates:
             files = self._files(version)
             if files is not None:
-                self._parse(*files)
+                self._parse(*files, version=version)
                 self.version = version
                 return True
         return False
@@ -138,30 +137,34 @@ class StaticData:
             out.append(data)
         return out
 
-    def _parse(self, champions: bytes, items: bytes, runes: bytes, summoner: bytes) -> None:
-        self._champions = {}
+    def _parse(self, champions: bytes, items: bytes, runes: bytes, summoner: bytes, version: str = "") -> None:
+        # Build everything in locals, then swap: readers on other threads see old or new, never half.
+        champs = {}
         for c in json.loads(champions).get("data", {}).values():
             cid = int(c["key"])
-            self._champions[cid] = Champion(cid, c["id"], c["name"])
+            champs[cid] = Champion(cid, c["id"], c["name"])
         item_data = {int(k): v for k, v in json.loads(items).get("data", {}).items() if k.isdigit()}
+        rune_names, rune_icons, style_slots = {}, {}, {}
+        for style in json.loads(runes):
+            rune_names[style["id"]] = style["name"]
+            rune_icons[style["id"]] = style.get("icon", "")
+            style_slots[style["id"]] = [{r["id"] for r in slot.get("runes", [])} for slot in style.get("slots", [])]
+            for slot in style.get("slots", []):
+                for rune in slot.get("runes", []):
+                    rune_names[rune["id"]] = rune["name"]
+                    rune_icons[rune["id"]] = rune.get("icon", "")
+        spells = {}
+        for spell in json.loads(summoner).get("data", {}).values():
+            if str(spell.get("key", "")).isdigit():
+                spells.setdefault(int(spell["key"]), (spell["name"], spell["image"]["full"]))
+        self._champions = champs
         self._items = {k: v.get("name", "") for k, v in item_data.items()}
         self._item_cost = {k: int((v.get("gold") or {}).get("total") or 0) for k, v in item_data.items()}
         self._item_from = {k: tuple(int(c) for c in v.get("from") or [] if str(c).isdigit()) for k, v in item_data.items()}
         self._item_desc = {k: _plain(v.get("description", "")) for k, v in item_data.items()}
-        self._runes, self._rune_icons = {}, {}
-        for style in json.loads(runes):
-            self._runes[style["id"]] = style["name"]
-            self._rune_icons[style["id"]] = style.get("icon", "")
-            self._style_slots[style["id"]] = [{r["id"] for r in slot.get("runes", [])} for slot in style.get("slots", [])]
-            for slot in style.get("slots", []):
-                for rune in slot.get("runes", []):
-                    self._runes[rune["id"]] = rune["name"]
-                    self._rune_icons[rune["id"]] = rune.get("icon", "")
-        self._spells = {}
-        for spell in json.loads(summoner).get("data", {}).values():
-            if str(spell.get("key", "")).isdigit():
-                self._spells.setdefault(int(spell["key"]), (spell["name"], spell["image"]["full"]))
-        self._abilities = {}
+        self._runes, self._rune_icons, self._style_slots, self._spells = rune_names, rune_icons, style_slots, spells
+        if version != self.version:
+            self._abilities = {}
 
     def champion(self, id: int) -> Champion | None:
         return self._champions.get(id)

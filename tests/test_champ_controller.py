@@ -30,6 +30,8 @@ class FakePanel:
 class FakeStats:
     def __init__(self):
         self.builds = 0
+        self.fail_once = False
+        self.last_champion = None
 
     def role_rate(self, cid, pos):
         return 0.9 if cid == 104 else 0.0
@@ -41,7 +43,11 @@ class FakeStats:
         return []
 
     def build(self, cid, pos):
+        if self.fail_once:
+            self.fail_once = False
+            raise PermissionError("cache file in use")
         self.builds += 1
+        self.last_champion = cid
         return BUILD
 
 
@@ -181,3 +187,37 @@ def test_icons_are_downloaded_before_the_view_is_shown():
     c.on_lcu("ChampSelect", SESSION)
     assert "u:champ:64" in c.test_images.prefetched and "u:ability:LeeSin:Q" in c.test_images.prefetched
     assert panel.images is c.test_images
+
+
+def _deferred():
+    jobs = []
+    return jobs, jobs.append
+
+
+def test_one_worker_and_the_latest_state_wins():
+    import copy
+
+    jobs, run = _deferred()
+    s = Settings()
+    panel = FakePanel()
+    stats = FakeStats()
+    c = ChampSelectController(s, lambda: None, FakeLcu(), FakeStatic(), lambda v: stats, panel,
+                              run_async=run, place=lambda p: None, images=FakeImages())
+    first = copy.deepcopy(SESSION)
+    second = copy.deepcopy(SESSION)
+    second["myTeam"][1]["championPickIntent"] = 59
+    c.on_lcu("ChampSelect", first)
+    c.on_lcu("ChampSelect", second)
+    assert len(jobs) == 1  # never two builds at once
+    jobs[0]()
+    assert panel.views and panel.views[-1][0].build is not None
+    assert stats.last_champion == 59
+
+
+def test_failed_build_is_retried_on_the_next_poll():
+    c, _, panel, _, stats, _ = make()
+    stats.fail_once = True
+    c.on_lcu("ChampSelect", SESSION)
+    assert panel.views == []
+    c.on_lcu("ChampSelect", SESSION)
+    assert panel.views
