@@ -6,13 +6,13 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 
 from . import winutil
 from .minimap.geometry import Rect
 from .objectives import ObjectiveState, format_remaining, objective_tiles
-from .overlay import OverlayWindow, _native_windows, draw_outlined_text
+from .overlay import FOCUS_DELAY_MS, OverlayWindow, _native_windows, draw_outlined_text, move_key
 
 CDN = "https://raw.communitydragon.org/latest/game/assets/ux"
 ICON_URLS = {
@@ -23,8 +23,11 @@ ICON_URLS = {
     "baron": f"{CDN}/announcements/baron_circle.png",
 }
 # Position = (offset from the client's centre, offset from its top), both in 1/10000 of the client height:
-# LoL's HUD is centred and scales with height, so this lands next to the ability bar at 16:9, 21:9 and 32:9.
-DEFAULT_POS = [1700, 8960]
+# LoL's HUD is centred and scales with height, so this lands right above the item panel (its top edge is at ~86%
+# of the height at the default HUD scale) at 16:9, 21:9 and 32:9.
+DEFAULT_POS = [1700, 8200]
+FIRST_DEFAULT_POS = (1700, 8960)  # the first default, on top of the item slots; saved as-is when move mode closed
+LEGACY_SLACK = 30
 REF_HEIGHT = 1440
 REF_TILE_PX = 44
 GAP = 6
@@ -37,6 +40,8 @@ SWEEP = QColor(0, 0, 0, 160)
 
 def tiles_origin(client: Rect, pos: list[int]) -> tuple[int, int]:
     dx, dy = pos if isinstance(pos, list) and len(pos) == 2 else DEFAULT_POS
+    if abs(dx - FIRST_DEFAULT_POS[0]) <= LEGACY_SLACK and abs(dy - FIRST_DEFAULT_POS[1]) <= LEGACY_SLACK:
+        dx, dy = DEFAULT_POS
     cl, ct, cr, cb = client
     h = cb - ct
     return round((cl + cr) / 2 + dx * h / 10000), round(ct + dy * h / 10000)
@@ -60,6 +65,7 @@ def clamp_into(client: Rect, x: int, y: int, w: int, h: int) -> tuple[int, int]:
 
 class ObjectiveTiles(OverlayWindow):
     moved = Signal(list)
+    finish_requested = Signal()   # Enter/Esc in move mode
 
     def __init__(self):
         super().__init__()
@@ -104,14 +110,19 @@ class ObjectiveTiles(OverlayWindow):
         self._move_mode = on
         visible = self.isVisible() or on
         self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, not on)
+        self.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus, not on)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, not on)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, not on)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if on else Qt.FocusPolicy.NoFocus)
         self._click_through_applied = False
         if visible:
             self.show()
         if _native_windows():
             winutil.set_click_through(int(self.winId()), not on)
         self.update()
-        if not on:
+        if on:
+            QTimer.singleShot(FOCUS_DELAY_MS, self._take_focus)
+        else:
             x, y = clamp_into(self._client, self.x(), self.y(), self.width(), self.height())
             self.move(x, y)
             self.moved.emit(pos_from_point(self._client, (x, y)))
@@ -124,6 +135,25 @@ class ObjectiveTiles(OverlayWindow):
                 winutil.exclude_from_capture(int(self.winId()))
             return
         super().showEvent(event)
+
+    def _take_focus(self) -> None:
+        """While the game is the foreground window it can keep the clicks; take the foreground so drags work."""
+        if not self._move_mode:
+            return
+        self.raise_()
+        self.activateWindow()
+        self.setFocus()
+        if _native_windows():
+            winutil.bring_to_front(int(self.winId()))
+
+    def keyPressEvent(self, event):
+        action = move_key(event) if self._move_mode else None
+        if action == "finish":
+            self.finish_requested.emit()
+        elif action is not None:
+            self.move(self.x() + action[0], self.y() + action[1])
+        else:
+            super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
         if self._move_mode and event.button() == Qt.MouseButton.LeftButton:

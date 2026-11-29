@@ -63,6 +63,22 @@ class OverlayWindow(QWidget):
             self._click_through_applied = True
 
 
+NUDGE_KEYS = {Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1)}
+FINISH_KEYS = (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Escape)
+FOCUS_DELAY_MS = 150  # let the tray menu close first, or Windows hands the foreground straight back to the game
+
+
+def move_key(event) -> tuple[int, int] | str | None:
+    """Move-mode keys: a (dx, dy) nudge (1 px, Shift 10 px), "finish" (Enter/Esc), or None."""
+    if event.key() in FINISH_KEYS:
+        return "finish"
+    step = NUDGE_KEYS.get(event.key())
+    if step is None:
+        return None
+    k = 10 if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else 1
+    return step[0] * k, step[1] * k
+
+
 def _native_windows() -> bool:
     return QGuiApplication.platformName() == "windows"
 

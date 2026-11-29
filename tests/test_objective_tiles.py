@@ -3,7 +3,7 @@ import numpy as np
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QImage
 
-from lolhelper.objective_tiles import ObjectiveTiles
+from lolhelper.objective_tiles import DEFAULT_POS, ObjectiveTiles, tiles_origin
 from lolhelper.objectives import ObjectiveState
 
 CD = ObjectiveState("dragon", "cooldown", 75.0, 300.0)
@@ -66,7 +66,7 @@ def test_place_uses_default_pos_when_empty(qtbot):
     w = ObjectiveTiles()
     qtbot.addWidget(w)
     w.place((0, 0, 10000, 10000), [], 44)
-    assert (w.x(), w.y()) == (5000 + 1700, 8960)
+    assert (w.x(), w.y()) == (5000 + DEFAULT_POS[0], DEFAULT_POS[1])
 
 
 def test_move_mode_drag_saves_bp(qtbot, tmp_path):
@@ -155,7 +155,7 @@ def test_tiles_origin_matches_place(qtbot):
     qtbot.addWidget(w)
     w.place((100, 50, 2100, 1050), [0, 8000], 44)
     assert tiles_origin((100, 50, 2100, 1050), [0, 8000]) == (w.x(), w.y())
-    assert tiles_origin((0, 0, 10000, 10000), []) == (6700, 8960)
+    assert tiles_origin((0, 0, 10000, 10000), []) == (5000 + DEFAULT_POS[0], DEFAULT_POS[1])
 
 
 def test_cooldown_sweep_uncovers_clockwise_from_12_like_league(qtbot, tmp_path):
@@ -166,3 +166,53 @@ def test_cooldown_sweep_uncovers_clockwise_from_12_like_league(qtbot, tmp_path):
     top_right = img.pixelColor(cx + q, cy - q).value()
     top_left = img.pixelColor(cx - q, cy - q).value()
     assert top_right > top_left + 40   # the elapsed quarter (12 to 3 o'clock) is already lit
+
+
+def test_the_first_default_spot_counts_as_unset():
+    # [1700, 8960] sat on the item slots and got saved when move mode was switched off: treat it as "no choice"
+    client = (0, 0, 5120, 1440)
+    assert tiles_origin(client, [1700, 8960]) == tiles_origin(client, []) == tiles_origin(client, [1712, 8949])
+    assert tiles_origin(client, [1700, 9300]) != tiles_origin(client, [])
+
+
+def _patch_native(monkeypatch, calls):
+    from lolhelper import objective_tiles as ot
+
+    monkeypatch.setattr(ot, "_native_windows", lambda: True)
+    monkeypatch.setattr(ot.winutil, "set_click_through", lambda h, on: calls.append(("click_through", on)))
+    monkeypatch.setattr(ot.winutil, "exclude_from_capture", lambda h: None)
+    monkeypatch.setattr(ot.winutil, "bring_to_front", lambda h: calls.append(("front", h)))
+
+
+def test_move_mode_takes_focus_so_the_game_cannot_swallow_the_drag(qtbot, tmp_path, monkeypatch):
+    calls = []
+    _patch_native(monkeypatch, calls)
+    w = make(qtbot, tmp_path)
+    w.set_move_mode(True)
+    assert ("click_through", False) in calls
+    assert not (w.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus)
+    qtbot.waitUntil(lambda: ("front", int(w.winId())) in calls, timeout=1000)
+    w.set_move_mode(False)
+    assert calls[-1] == ("click_through", True)
+    assert w.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
+    assert w.windowFlags() & Qt.WindowType.WindowTransparentForInput
+
+
+def test_arrow_keys_nudge_and_enter_locks(qtbot, tmp_path):
+    w = make(qtbot, tmp_path)
+    w.set_move_mode(True)
+    x, y = w.x(), w.y()
+    qtbot.keyClick(w, Qt.Key.Key_Right)
+    qtbot.keyClick(w, Qt.Key.Key_Up, Qt.KeyboardModifier.ShiftModifier)
+    assert (w.x(), w.y()) == (x + 1, y - 10)
+    with qtbot.waitSignal(w.finish_requested, timeout=1000):
+        qtbot.keyClick(w, Qt.Key.Key_Return)
+    with qtbot.waitSignal(w.finish_requested, timeout=1000):
+        qtbot.keyClick(w, Qt.Key.Key_Escape)
+
+
+def test_keys_do_nothing_outside_move_mode(qtbot, tmp_path):
+    w = make(qtbot, tmp_path)
+    x, y = w.x(), w.y()
+    qtbot.keyClick(w, Qt.Key.Key_Right)
+    assert (w.x(), w.y()) == (x, y)

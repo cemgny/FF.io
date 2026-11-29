@@ -85,6 +85,10 @@ def safe_shutdown(*steps: Callable[[], object]) -> None:
             log.exception("shutdown step failed")
 
 
+MOVE_HINT = "DRAG OR ARROW KEYS · ENTER TO LOCK"
+MOVE_HINT_MS = 5000
+
+
 def toggle_alert(label: str, enabled: bool) -> Alert:
     return Alert(f"{label} {'ON' if enabled else 'OFF'}", "big")
 
@@ -243,6 +247,8 @@ def main(argv: list[str] | None = None) -> int:
 
     def move_objectives(on: bool) -> None:
         objectives.set_move_mode(on, lol_client_rect() or screen_rect())
+        if on:
+            overlay.show_alert(Alert(MOVE_HINT, "big"), MOVE_HINT_MS)
 
     def tick_objectives() -> None:
         hwnd = winutil.find_lol_window()
@@ -284,6 +290,8 @@ def main(argv: list[str] | None = None) -> int:
 
     def move_build_panel(on: bool) -> None:
         builds.set_move_mode(on, lol_client_rect() or screen_rect())
+        if on:
+            overlay.show_alert(Alert(MOVE_HINT, "big"), MOVE_HINT_MS)
 
     def toggle_build_panel() -> None:
         on = builds.toggle()
@@ -301,6 +309,8 @@ def main(argv: list[str] | None = None) -> int:
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
                       on_move_objectives=move_objectives, on_move_build_panel=move_build_panel)
+    tiles_window.finish_requested.connect(lambda: tray.move_objectives_action.setChecked(False))
+    build_panel.finish_requested.connect(lambda: tray.move_build_action.setChecked(False))
 
     def toggle_cursor_lock() -> None:
         settings.cursor_lock_enabled = cursor_lock.toggle()

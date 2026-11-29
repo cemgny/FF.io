@@ -80,3 +80,32 @@ def test_height_fits_the_rows(qtbot):
     p = make(qtbot)
     assert p.height() == p.layout().totalHeightForWidth(p.width()) or p.height() == p.layout().totalSizeHint().height()
     assert p.height() < 3 * 60 + 60
+
+
+def test_move_mode_takes_focus_and_gives_it_back(qtbot, monkeypatch):
+    from lolhelper.build import panel as bp
+
+    calls = []
+    monkeypatch.setattr(bp, "_native_windows", lambda: True)
+    monkeypatch.setattr(bp.winutil, "exclude_from_capture", lambda h: None)
+    monkeypatch.setattr(bp.winutil, "set_no_activate", lambda h, on=True: calls.append(("no_activate", on)))
+    monkeypatch.setattr(bp.winutil, "bring_to_front", lambda h: calls.append(("front", h)))
+    p = make(qtbot)
+    p.set_move_mode(True)
+    assert ("no_activate", False) in calls
+    assert not (p.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus)
+    qtbot.waitUntil(lambda: ("front", int(p.winId())) in calls, timeout=1000)
+    p.set_move_mode(False)
+    assert calls[-1] == ("no_activate", True)
+    assert p.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
+
+
+def test_panel_arrow_keys_nudge_and_enter_locks(qtbot):
+    p = make(qtbot)
+    p.set_move_mode(True)
+    x, y = p.x(), p.y()
+    qtbot.keyClick(p, Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier)
+    qtbot.keyClick(p, Qt.Key.Key_Down)
+    assert (p.x(), p.y()) == (x - 10, y + 1)
+    with qtbot.waitSignal(p.finish_requested, timeout=1000):
+        qtbot.keyClick(p, Qt.Key.Key_Enter)

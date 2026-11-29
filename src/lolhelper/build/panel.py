@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import html
 
-from PySide6.QtCore import QPoint, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from ..champselect.panel import IconTile
 from ..minimap.geometry import Rect, bp_from_rect
-from ..overlay import ALERT_FONT_FAMILY, _native_windows, load_fonts
+from .. import winutil
+from ..overlay import ALERT_FONT_FAMILY, FOCUS_DELAY_MS, _native_windows, load_fonts, move_key
 
 DEFAULT_BP = [8900, 2200]   # right side, upper half: away from the ability bar and the minimap
 WIDTH = 250
@@ -56,6 +57,7 @@ class BuildRow(QWidget):
 
 class BuildPanel(QWidget):
     moved = Signal(list)
+    finish_requested = Signal()   # Enter/Esc in move mode
 
     def __init__(self):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
@@ -114,9 +116,38 @@ class BuildPanel(QWidget):
         if on == self._move_mode:
             return
         self._move_mode = on
+        visible = self.isVisible()
+        self.setWindowFlag(Qt.WindowType.WindowDoesNotAcceptFocus, not on)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, not on)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus if on else Qt.FocusPolicy.NoFocus)
+        if visible:
+            self.show()
+        if _native_windows():
+            winutil.set_no_activate(int(self.winId()), not on)
         self.update()
-        if not on:
+        if on:
+            QTimer.singleShot(FOCUS_DELAY_MS, self._take_focus)
+        else:
             self.moved.emit(bp_from_rect(self._client, (self.x(), self.y(), self.x() + 1, self.y() + 1))[:2])
+
+    def _take_focus(self) -> None:
+        """While the game is the foreground window it can keep the clicks; take the foreground so drags work."""
+        if not self._move_mode:
+            return
+        self.raise_()
+        self.activateWindow()
+        self.setFocus()
+        if _native_windows():
+            winutil.bring_to_front(int(self.winId()))
+
+    def keyPressEvent(self, event):
+        action = move_key(event) if self._move_mode else None
+        if action == "finish":
+            self.finish_requested.emit()
+        elif action is not None:
+            self.move(self.x() + action[0], self.y() + action[1])
+        else:
+            super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
         if self._move_mode and event.button() == Qt.MouseButton.LeftButton:
@@ -132,10 +163,8 @@ class BuildPanel(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         if not self._styled and _native_windows():
-            from .. import winutil
-
             winutil.exclude_from_capture(int(self.winId()))
-            winutil.set_no_activate(int(self.winId()))
+            winutil.set_no_activate(int(self.winId()), not self._move_mode)
             self._styled = True
 
     def paintEvent(self, event):

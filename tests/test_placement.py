@@ -83,3 +83,18 @@ def test_status_dots_sit_beside_the_tiles_inside_the_screen(qtbot, name):
     g, t = dots.geometry(), tiles.geometry()
     assert client[0] <= g.left() and g.right() < client[2] and client[1] <= g.top() and g.bottom() < client[3]
     assert not g.intersects(t) and g.top() == t.top()  # same row as the tiles, not on top of them
+
+
+ITEM_PANEL_TOP = 0.8625   # top edge of LoL's item panel / height, default HUD scale (measured on the user's 32:9)
+
+
+@pytest.mark.parametrize("name", RESOLUTIONS)
+def test_tiles_and_dots_sit_above_the_item_panel_by_default(qtbot, name):
+    client = RESOLUTIONS[name]
+    tiles = ObjectiveTiles()
+    qtbot.addWidget(tiles)
+    px = tile_size(client, 0)
+    tiles.place(client, [], px)
+    panel_top = client[1] + ITEM_PANEL_TOP * size(client)[1]
+    assert tiles.geometry().bottom() < panel_top
+    assert tiles.geometry().bottom() > panel_top - 0.03 * size(client)[1]   # right above it, not floating mid-screen

@@ -107,17 +107,28 @@ def window_pid(hwnd: int) -> int:
     return int(pid.value)
 
 
-def set_no_activate(hwnd: int) -> None:
-    """Clicks on this window do not take focus away from the window behind it."""
+def set_no_activate(hwnd: int, enabled: bool = True) -> None:
+    """enabled: clicks on this window do not take focus away from the window behind it (the game).
+    Disabled while the user moves it, so it can be the foreground window."""
     style = _user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
-    _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
+    style = (style | WS_EX_NOACTIVATE) if enabled else (style & ~WS_EX_NOACTIVATE)
+    _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_TOOLWINDOW)
 
 
 def set_click_through(hwnd: int, enabled: bool) -> None:
-    """Turn mouse pass-through on/off for one of our overlay windows (move mode)."""
+    """enabled: the mouse passes through and clicks never activate it (normal overlay).
+    Disabled in move mode: it takes clicks and may become the foreground window."""
     style = _user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
-    style = (style | WS_EX_TRANSPARENT) if enabled else (style & ~WS_EX_TRANSPARENT)
-    _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
+    bits = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
+    style = (style | bits) if enabled else (style & ~bits)
+    _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED | WS_EX_TOOLWINDOW)
+
+
+def bring_to_front(hwnd: int) -> None:
+    """Make one of our windows the foreground window. While the game is in front it may keep every mouse click
+    for itself, so a window the user should drag has to take the foreground first. Our own windows only."""
+    _user32.BringWindowToTop(hwnd)
+    _user32.SetForegroundWindow(hwnd)
 
 
 WDA_EXCLUDEFROMCAPTURE = 0x11
