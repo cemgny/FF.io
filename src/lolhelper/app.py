@@ -101,7 +101,28 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     ap = argparse.ArgumentParser(prog="feeder")
     ap.add_argument("--replay", type=Path, help="play a recording (jsonl) instead of the live game")
     ap.add_argument("--replay-speed", type=float, default=1.0)
+    ap.add_argument("--diagnose", action="store_true",
+                    help="look at the live game and minimap once, write the report to the log, exit")
     return ap.parse_args(argv)
+
+
+def _diagnose(settings) -> int:
+    import cv2
+
+    from .diagnose import diagnose
+    from .minimap.detect import detect_frame
+    from .minimap.icons import IconStore
+    from .minimap.worker import MssGrab
+
+    cache = settings_path().parent / "cache"
+    lines = diagnose(
+        settings, cache, find_window=winutil.find_lol_window, client_rect=winutil.get_client_rect,
+        foreground=winutil.foreground_window, fetch_game=LiveClientSource(timeout=2.0).fetch,
+        icon=IconStore(cache / "icons").icon, grab=MssGrab(), detect=detect_frame,
+        save_png=lambda path, img: cv2.imencode(".png", img)[1].tofile(str(path)))
+    for line in lines:
+        log.info("diagnose: %s", line)
+    return 0
 
 
 def _log_handlers() -> list[logging.Handler]:
@@ -131,6 +152,8 @@ def main(argv: list[str] | None = None) -> int:
 
     store = SettingsStore(settings_path())
     settings = store.load()
+    if args.diagnose:
+        return _diagnose(settings)
     set_capture_hidden(settings.hide_from_capture)   # before any overlay window opens
 
     def persist() -> None:
