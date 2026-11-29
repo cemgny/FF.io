@@ -1,0 +1,163 @@
+"""Two ability-style tiles next to the HUD: Dragon/Elder and Voidgrubs → Herald → Baron, with a LoL-like
+cooldown sweep. Click-through, except in "move" mode where the user drags them into place once."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
+
+from . import winutil
+from .minimap.geometry import Rect, bp_from_rect
+from .objectives import ObjectiveState, format_remaining
+from .overlay import OverlayWindow, _native_windows, draw_outlined_text
+
+CDN = "https://raw.communitydragon.org/latest/game/assets/ux"
+ICON_URLS = {
+    "dragon": f"{CDN}/announcements/dragon_circle.png",
+    "elder": f"{CDN}/minimap/icons/dragon_elder.png",
+    "grubs": f"{CDN}/announcements/sru_voidgrub_circle.png",
+    "herald": f"{CDN}/announcements/sruriftherald_circle.png",
+    "baron": f"{CDN}/announcements/baron_circle.png",
+}
+DEFAULT_BP = [5480, 8960]   # just right of centre, above the ability bar
+GAP = 6
+MARGIN = 4
+GOLD = QColor(200, 170, 110)
+GOLD_DARK = QColor(120, 90, 40)
+TILE_BG = QColor(12, 16, 22, 235)
+SWEEP = QColor(0, 0, 0, 160)
+
+
+class ObjectiveTiles(OverlayWindow):
+    moved = Signal(list)
+
+    def __init__(self):
+        super().__init__()
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._states: tuple[ObjectiveState, ObjectiveState] | None = None
+        self._icons: dict[str, QPixmap | None] = {}
+        self._client: Rect = (0, 0, 1, 1)
+        self._px = 44
+        self._move_mode = False
+        self._press: QPoint | None = None
+        self.last_texts: list[str] = []
+
+    # ---- state -------------------------------------------------------------------------
+    def set_states(self, states: tuple[ObjectiveState, ObjectiveState] | None, icons: dict[str, Path | None]) -> None:
+        if states is None and not self._move_mode:
+            self._states = None
+            self.hide()
+            return
+        self._states = states
+        for kind, path in icons.items():
+            if kind not in self._icons or self._icons[kind] is None:
+                pix = QPixmap(str(path)) if path else QPixmap()
+                self._icons[kind] = None if pix.isNull() else pix
+        if not self.isVisible():
+            self.show()
+        self.update()
+
+    def place(self, client: Rect, bp: list[int], tile_px: int) -> None:
+        self._client, self._px = client, tile_px
+        self.setFixedSize(2 * tile_px + GAP + 2 * MARGIN, tile_px + 2 * MARGIN)
+        if self._move_mode:
+            return
+        bx, by = bp if isinstance(bp, list) and len(bp) == 2 else DEFAULT_BP
+        cl, ct, cr, cb = client
+        self.move(cl + round(bx * (cr - cl) / 10000), ct + round(by * (cb - ct) / 10000))
+
+    def tile_rect(self, i: int) -> QRect:
+        return QRect(MARGIN + i * (self._px + GAP), MARGIN, self._px, self._px)
+
+    # ---- move mode ---------------------------------------------------------------------
+    def set_move_mode(self, on: bool) -> None:
+        if on == self._move_mode:
+            return
+        self._move_mode = on
+        visible = self.isVisible() or on
+        self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, not on)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, not on)
+        self._click_through_applied = False
+        if visible:
+            self.show()
+        if _native_windows():
+            winutil.set_click_through(int(self.winId()), not on)
+        self.update()
+        if not on:
+            self.moved.emit(bp_from_rect(self._client, (self.x(), self.y(), self.x() + 1, self.y() + 1))[:2])
+
+    def showEvent(self, event):
+        if self._move_mode:
+            # keep input while the user drags; still never in screen captures
+            super(OverlayWindow, self).showEvent(event)
+            if _native_windows():
+                winutil.exclude_from_capture(int(self.winId()))
+            return
+        super().showEvent(event)
+
+    def mousePressEvent(self, event):
+        if self._move_mode and event.button() == Qt.MouseButton.LeftButton:
+            self._press = event.position().toPoint()
+
+    def mouseMoveEvent(self, event):
+        if self._move_mode and self._press is not None:
+            self.move(self.pos() + (event.position().toPoint() - self._press))
+
+    def mouseReleaseEvent(self, event):
+        self._press = None
+
+    # ---- drawing -----------------------------------------------------------------------
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self.last_texts = []
+        states = self._states or (ObjectiveState("dragon", "unknown", 0, 0), ObjectiveState("grubs", "unknown", 0, 0))
+        for i, st in enumerate(states):
+            self._draw_tile(p, QRectF(self.tile_rect(i)), st)
+        if self._move_mode:
+            p.setPen(QPen(GOLD, 1, Qt.PenStyle.DashLine))
+            p.drawRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5))
+        p.end()
+
+    def _draw_tile(self, p: QPainter, r: QRectF, st: ObjectiveState) -> None:
+        path = QPainterPath()
+        path.addRoundedRect(r, 4, 4)
+        p.fillPath(path, TILE_BG)
+        pix = self._icons.get(st.kind)
+        if pix is not None:
+            p.save()
+            p.setClipPath(path)
+            p.drawPixmap(r.toRect(), pix)
+            p.restore()
+
+        if st.status == "cooldown":
+            frac = max(0.0, min(1.0, st.remaining / st.total)) if st.total else 1.0
+            p.save()
+            p.setClipPath(path)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(SWEEP)
+            big = r.adjusted(-r.width(), -r.height(), r.width(), r.height())
+            p.drawPie(big, 90 * 16, int(-frac * 360 * 16))
+            p.restore()
+            text = format_remaining(st.remaining)
+            draw_outlined_text(p, text, int(r.height() * 0.34), r.center().x(), r.center().y() - r.height() * 0.17,
+                               outline_px=2, weight=QFont.Weight.Bold)
+            border = GOLD_DARK
+        elif st.status == "up":
+            text = "UP"
+            draw_outlined_text(p, text, int(r.height() * 0.24), r.center().x(), r.bottom() - r.height() * 0.3,
+                               fill=GOLD, outline_px=2, weight=QFont.Weight.Bold)
+            border = GOLD
+        else:
+            p.fillPath(path, QColor(0, 0, 0, 150))
+            text = "?"
+            draw_outlined_text(p, text, int(r.height() * 0.4), r.center().x(), r.center().y() - r.height() * 0.2,
+                               outline_px=2, weight=QFont.Weight.Bold)
+            border = GOLD_DARK
+        self.last_texts.append(text)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(border, 2 if st.status == "up" else 1.5))
+        p.drawPath(path)

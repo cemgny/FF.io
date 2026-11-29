@@ -96,6 +96,13 @@ def make_click_through(hwnd: int) -> None:
     _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style)
 
 
+def set_click_through(hwnd: int, enabled: bool) -> None:
+    """Turn mouse pass-through on/off for one of our overlay windows (move mode)."""
+    style = _user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+    style = (style | WS_EX_TRANSPARENT) if enabled else (style & ~WS_EX_TRANSPARENT)
+    _user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
+
+
 WDA_EXCLUDEFROMCAPTURE = 0x11
 _user32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
 _user32.SetWindowDisplayAffinity.restype = wintypes.BOOL
