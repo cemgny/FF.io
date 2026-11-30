@@ -56,7 +56,8 @@ class Settings:
     miss_alerts_enabled: bool = True
     lane_dots_enabled: bool = True
     overlay_scale: int = 100          # "Overlay size" in percent: every in-game overlay grows or shrinks with it
-    hide_from_capture: bool = False   # True: screen shares / screenshots skip the overlays (the minimap marks always)
+    hide_from_capture: bool = False
+    postgame_report_enabled: bool = True   # summary panel + saved page after each game   # True: screen shares / screenshots skip the overlays (the minimap marks always)
     miss_unseen_s: float = 5.0
     wave_interval_s: float = 30.0
     recall_s: float = 8.0

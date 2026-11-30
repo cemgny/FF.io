@@ -25,7 +25,7 @@ DIST = ROOT / "dist"
 STAGE = BUILD / "stage"
 NAME = "Feeder.io"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
-PERSONAL = ("settings.json", "cache", "feeder.log", "feeder-diagnose.log")   # created by a run; never shipped
+PERSONAL = ("settings.json", "cache", "feeder.log", "feeder-diagnose.log", "reports")   # created by a run; never shipped
 DIAGNOSE_BAT = """@echo off
 rem Feeder.io teshis: oyun acikken calistir; minimapte ne gordugunu feeder-diagnose.log dosyasina yazar.
 cd /d "%~dp0"

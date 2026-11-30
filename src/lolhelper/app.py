@@ -13,7 +13,8 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QThread, QTimer, Signal
+from PySide6.QtCore import QPoint, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from . import APP_NAME, winutil
@@ -28,6 +29,9 @@ from .champselect.images import ImageStore
 from .champselect.lcu import LcuClient, LcuWorker, find_lockfile
 from .champselect.panel import ChampSelectPanel
 from .champselect.stats import StatsService
+from .postgame.controller import PostGameController
+from .postgame.info import ChampionInfo
+from .postgame.panel import PostGamePanel
 from .liveclient import LiveClientSource, ReplaySource, SnapshotSource
 from .minimap.calibrate import CalibrationWindow
 from .minimap.controller import MinimapController
@@ -215,6 +219,21 @@ def main(argv: list[str] | None = None) -> int:
         champ_panel, place=place_champ_panel, images=img_store,
     )
     lcu_worker.changed.connect(champ.on_lcu)
+
+    # After the game: summary beside the client, full page in the browser, kept in reports/
+    def postgame_info():
+        if not static.version:
+            static.load()
+        return ChampionInfo(static, StatsService(cache / "stats", static.version, settings.stats_tier))
+
+    postgame_panel = PostGamePanel()
+    postgame = PostGameController(
+        settings, lcu, info_factory=postgame_info, panel=postgame_panel,
+        reports_dir=settings_path().parent / "reports", place=place_champ_panel,
+        open_url=lambda path: QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))),
+    )
+    postgame_panel.open_report.connect(postgame.open_report)
+    lcu_worker.changed.connect(postgame.on_lcu)
     champ_panel.import_all.connect(champ.on_import_all)
     champ_panel.page_chosen.connect(champ.on_page_chosen)
     champ_panel.rune_option_chosen.connect(champ.on_rune_option)
@@ -383,7 +402,8 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
-                      on_move_objectives=move_objectives, on_move_build_panel=move_build_panel)
+                      on_move_objectives=move_objectives, on_move_build_panel=move_build_panel,
+                      on_last_report=postgame.open_last_report)
     tiles_window.finish_requested.connect(lambda: tray.move_objectives_action.setChecked(False))
     def set_overlay_scale(value: float) -> None:
         settings.overlay_scale = int(value)

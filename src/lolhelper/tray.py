@@ -36,7 +36,8 @@ class LolTray(QSystemTrayIcon):
     def __init__(self, settings, cursor_lock, on_quit: Callable[[], None], on_change: Callable[[], None],
                  on_calibrate: Callable[[], None] | None = None,
                  on_move_objectives: Callable[[bool], None] | None = None,
-                 on_move_build_panel: Callable[[bool], None] | None = None):
+                 on_move_build_panel: Callable[[bool], None] | None = None,
+                 on_last_report: Callable[[], None] | None = None):
         super().__init__(_icon())
         self._settings = settings
         self._cursor_lock = cursor_lock
@@ -60,6 +61,11 @@ class LolTray(QSystemTrayIcon):
         self.move_objectives_action = QAction("Move objective timers", menu, checkable=True)
         self.build_action = QAction("Build panel", menu, checkable=True)
         self.build_action.toggled.connect(self._build_toggled)
+        self.postgame_action = QAction("Post-game report", menu, checkable=True)
+        self.postgame_action.toggled.connect(self._postgame_toggled)
+        last_report_action = QAction("Last game report", menu)
+        if on_last_report is not None:
+            last_report_action.triggered.connect(on_last_report)
         self.capture_action = QAction("Hide from screen capture", menu, checkable=True)
         self.capture_action.toggled.connect(self._capture_toggled)
         self.move_build_action = QAction("Move build panel", menu, checkable=True)
@@ -102,6 +108,8 @@ class LolTray(QSystemTrayIcon):
             self.size_actions.append(action)
         self._size_group = group
         menu.addSeparator()
+        menu.addAction(self.postgame_action)
+        menu.addAction(last_report_action)
         menu.addAction(calibrate_action)
         menu.addAction(self.move_objectives_action)
         menu.addAction(self.move_build_action)
@@ -116,7 +124,7 @@ class LolTray(QSystemTrayIcon):
         """The on/off switches, in menu order, for the in-game settings panel (no move modes, no Quit)."""
         return [self.cursor_action, self.dragon_action, self.jungler_action, self.champ_action, self.sound_action,
                 self.objectives_action, self.lane_action, self.miss_action, self.dots_action,
-                self.jungler_sound_action, self.build_action, self.capture_action]
+                self.jungler_sound_action, self.build_action, self.postgame_action, self.capture_action]
 
     def panel_actions(self) -> list:
         """What the in-game settings panel lists: the switches, then the calibration button."""
@@ -137,6 +145,7 @@ class LolTray(QSystemTrayIcon):
             (self.jungler_sound_action, self._settings.jungler_sound_enabled),
             (self.build_action, self._settings.build_panel_enabled),
             (self.capture_action, self._settings.hide_from_capture),
+            (self.postgame_action, self._settings.postgame_report_enabled),
         ):
             action.blockSignals(True)
             action.setChecked(value)
@@ -163,6 +172,10 @@ class LolTray(QSystemTrayIcon):
         self._settings.overlay_scale = value
         self._on_change()
         self.sync()
+
+    def _postgame_toggled(self, checked: bool) -> None:
+        self._settings.postgame_report_enabled = checked
+        self._on_change()
 
     def _capture_toggled(self, checked: bool) -> None:
         self._settings.hide_from_capture = checked
@@ -207,8 +220,9 @@ class LolTray(QSystemTrayIcon):
 
 
 def build_tray(app, settings, cursor_lock, on_quit, on_change=lambda: None, on_calibrate=None,
-               on_move_objectives=None, on_move_build_panel=None) -> LolTray:
-    tray = LolTray(settings, cursor_lock, on_quit, on_change, on_calibrate, on_move_objectives, on_move_build_panel)
+               on_move_objectives=None, on_move_build_panel=None, on_last_report=None) -> LolTray:
+    tray = LolTray(settings, cursor_lock, on_quit, on_change, on_calibrate, on_move_objectives, on_move_build_panel,
+                   on_last_report)
     tray.setParent(app)
     tray.show()
     return tray
