@@ -132,3 +132,24 @@ def test_default_icon_under_an_internal_name_is_found_in_the_folder(tmp_path):
 def test_an_unusable_folder_listing_means_no_default_icon(tmp_path):
     f = FakeFetch({"": b"<html>nothing here</html>"})
     assert IconStore(tmp_path, fetch=f).icons("Nobody", 0) == []
+
+
+BRIAR_LISTING = (b'<a href="briar_circle_0.png">x</a> <a href="briar_circle_1.png">x</a> '
+                 b'<a href="briar_circle_10.png">x</a> <a href="briar_circle_20.png">x</a>')
+
+
+def test_a_chroma_uses_its_skins_icon(tmp_path):
+    # Skin 13 is "Primordian Briar (Aquamarine)", a chroma of skin 10: the minimap shows skin 10's icon.
+    f = FakeFetch({"": BRIAR_LISTING, "briar_circle_10.png": _png((1, 1, 1)), "briar_circle_0.png": _png((2, 2, 2))})
+    icons = IconStore(tmp_path, fetch=f).icons("Briar", 13)
+    assert [tuple(i[0, 0]) for i in icons] == [(1, 1, 1), (2, 2, 2)]
+    again = FakeFetch({})
+    assert len(IconStore(tmp_path, fetch=again).icons("Briar", 13)) == 2 and again.calls == []   # all cached
+
+
+def test_a_chroma_below_any_skin_icon_falls_back_to_the_default(tmp_path):
+    f = FakeFetch({"": BRIAR_LISTING, "briar_circle_0.png": _png((2, 2, 2))})
+    store = IconStore(tmp_path, fetch=f)
+    assert [tuple(i[0, 0]) for i in store.icons("Briar", 0)] == [(2, 2, 2)]
+    f.files["briar_circle_1.png"] = _png((3, 3, 3))
+    assert [tuple(i[0, 0]) for i in store.icons("Briar", 5)] == [(3, 3, 3), (2, 2, 2)]   # 5 is a chroma of 1

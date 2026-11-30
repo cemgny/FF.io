@@ -21,8 +21,10 @@ CDN = "https://raw.communitydragon.org/latest/game/assets/characters/{key}/hud/{
 USER_AGENT = "feeder.io"
 ICON_TTL_S = 14 * 24 * 3600  # re-check icons now and then (champion visual updates)
 MISS_TTL_S = 24 * 3600       # a skin icon missing on patch day may be published a day later
-DEFAULT_NAME_FILE = "default_icon_name.txt"   # what the folder listing said the default icon is called
-_CIRCLE = re.compile(rb'href="([a-z0-9]+_circle\.png)"')
+LISTING_FILE = "circle_icons.txt"   # the circle icons the champion's CDN folder has (cached listing)
+_CIRCLE_ANY = re.compile(rb'href="([a-z0-9]+_circle(?:_[0-9]+)?\.png)"')
+_NUMBERED = re.compile(r"^[a-z0-9]+_circle_([0-9]+)\.png$")
+_PLAIN = re.compile(r"^[a-z0-9]+_circle\.png$")
 
 
 def http_fetch(url: str) -> bytes | None:
@@ -62,12 +64,15 @@ class IconStore:
         return None
 
     def icons(self, champion_key: str, skin_id: int) -> list[np.ndarray]:
-        """The skin's icon (when the skin has one) and the default icon. Practice-tool bots report a skin id
-        but the minimap shows their default skin, so the matcher tries both and keeps the better."""
+        """The skin's icon and the default icon; the matcher tries both and keeps the better. (Practice-tool bots
+        report a skin id but show the default skin.) A chroma has no icon of its own: the minimap shows its
+        skin's, which is the closest icon at or below its id (chromas are numbered right after their skin)."""
         key = champion_key.lower()
         out = []
         if skin_id:
             skin = self._load(key, f"{key}_circle_{skin_id}.png")
+            if skin is None:
+                skin = self._parent_skin(key, skin_id)
             if skin is not None:
                 out.append(skin)
         for name in (f"{key}_circle_0.png", f"{key}_circle.png"):
@@ -81,20 +86,27 @@ class IconStore:
                 out.append(base)
         return out
 
-    def _listed_default(self, key: str) -> np.ndarray | None:
-        """Some default icons go by the champion's internal name (Blitzcrank: steamgolem_circle.png): find it in
-        the champion's icon folder listing and remember the name."""
-        note = self._dir / key / DEFAULT_NAME_FILE
+    def _listing(self, key: str) -> list[str] | None:
+        """Names of the champion's circle icons, from its CDN folder listing (cached); None on network trouble."""
+        note = self._dir / key / LISTING_FILE
         if note.exists() and _age(note) < ICON_TTL_S:
-            name = note.read_text(encoding="utf-8").strip()
-            return self._load(key, name) if name else None
-        listing = self._fetch(CDN.format(key=key, name=""))
-        if listing is None:
-            return None  # network trouble: look again next time
-        found = _CIRCLE.findall(listing or b"")
-        name = found[0].decode() if found else ""
+            return note.read_text(encoding="utf-8").split()
+        page = self._fetch(CDN.format(key=key, name=""))
+        if page is None:
+            return None
+        names = sorted({n.decode() for n in _CIRCLE_ANY.findall(page or b"")})
         note.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write(note, name.encode())
+        atomic_write(note, "\n".join(names).encode())
+        return names
+
+    def _parent_skin(self, key: str, skin_id: int) -> np.ndarray | None:
+        numbered = [(int(m.group(1)), n) for n in self._listing(key) or () if (m := _NUMBERED.match(n))]
+        below = [(num, n) for num, n in numbered if 0 < num <= skin_id]
+        return self._load(key, max(below)[1]) if below else None
+
+    def _listed_default(self, key: str) -> np.ndarray | None:
+        """Some default icons go by the champion's internal name (Blitzcrank: steamgolem_circle.png)."""
+        name = next((n for n in self._listing(key) or () if _PLAIN.match(n)), None)
         return self._load(key, name) if name else None
 
     def _load(self, key: str, name: str) -> np.ndarray | None:
