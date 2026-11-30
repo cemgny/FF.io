@@ -9,7 +9,8 @@ support "What is Swiftplay?" (2026-01-28), League wiki Swiftplay page:
 Not published anywhere we found:
   - the first dragon: 5:00, measured in a live Swiftplay game (2026-11-30): the minimap's own countdown in the
     pit read 1:09 at 3:51 and 30 at 4:30, and the dragon icon showed at 5:01
-  - the elemental dragon respawn: the wiki's 2025 Swiftplay value, 300 s
+  - the elemental dragon respawn: 300 s (the wiki's 2025 Swiftplay value), confirmed live the same day: a dragon
+    killed at 6:33.6 counted down 1:03 / 49 / 33 / 4 at 10:30 / 10:45 / 11:01 / 11:30 and was up at 11:37
   - the Baron respawn: the regular 360 s
 """
 
