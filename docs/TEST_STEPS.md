@@ -69,6 +69,10 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       isim, fiyat ve açıklama. Tepsi → **Move build panel** ile yerini değiştir.
 - [ ] **Yerleşim:** kareler, noktalar ve lane göstergesi 16:9, 21:9 ve 32:9'da ekranın içinde ve yetenek çubuğunun
       yanında kalıyor mu? (Farklı çözünürlüğe geçince yeniden yerleşmeli.)
+- [ ] **Maç sonu raporu (yeni):** maç bitip istatistik ekranı gelince ~5–30 sn içinde istemcinin yanında POST-GAME paneli
+      çıkmalı (sonuç, KDA, notlar, altta TEAM listesi). **FULL REPORT** tarayıcıda sayfayı açar; takım tablosunda bir
+      şampiyona tıklayınca o oyuncunun bölümü açılır, "↑ All players" geri getirir. Yeni maça girince panel kaybolur.
+      Tepsi → **Last game report** son raporu açar. Panel 2 dakikada gelmezse feeder.log'u gönder.
 - [ ] FPS: özellikler açık/kapalıyken karşılaştır (Ctrl+F oyun içi FPS göstergesi).
 
 ## Kayıt (isteğe bağlı, sonraki iyileştirmeler için çok faydalı)

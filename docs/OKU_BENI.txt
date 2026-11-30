@@ -46,6 +46,16 @@ Oyun içi
   - Lane oynarken: sonraki dalga, push / back önerisi, sıradaki item.
   - NEXT ITEMS paneli: karşı takımın itemlarına göre öneri (Ctrl+Alt+B aç/kapa).
 
+Maç sonu raporu
+  - Maç bitince (istatistik ekranı gelince, birkaç saniye içinde) istemcinin yanında özet panel çıkar:
+    sonuç, KDA, CS/dk, katılım, lane rakibine göre 10. dakika farkı, iyi yaptıkların ve geliştirmen gerekenler,
+    altta TEAM: takım arkadaşlarının KDA'sı + en iyi / en zayıf yanları.
+  - FULL REPORT: tarayıcıda tam rapor. Takım tablolarında bir şampiyona tıkla → o oyuncunun detayları
+    (rakibine göre altın/CS/XP farkı, harita üzerinde öldürme/ölümler, jungler ise gank haritası).
+    "↑ All players" ile tablolara dön. Yorumlar şampiyona ve role göre (op.gg ortalamalarıyla kıyas).
+  - Raporlar settings.json'un yanındaki reports\ klasöründe saklanır; son rapor: tepsi → Last game report.
+  - Kapatmak için: tepsi → Post-game report.
+
 Ayarlar (alt-tab gerekmez)
   - Objektif karelerinin solundaki ⚙ çarka tıkla: tüm özellikleri aç/kapat, Overlay size (boyut) − / +.
   - Taşımak için: SHIFT basılıyken overlay'i sol tıkla tutup sürükle. Bırakınca yeri kaydedilir.
