@@ -114,3 +114,21 @@ def test_icons_without_a_skin_is_just_the_default(tmp_path):
     assert [tuple(i[0, 0]) for i in store.icons("Olaf", 0)] == [(7, 8, 9)]
     assert [tuple(i[0, 0]) for i in store.icons("Olaf", 5)] == [(7, 8, 9)]   # skin 5 not published
     assert IconStore(tmp_path / "x", fetch=FakeFetch({})).icons("Nobody", 3) == []
+
+
+LISTING = b'<a href="blitzcrank_circle_1.png">x</a> <a href="blitzcrank_circle_20.png">x</a> <a href="steamgolem_circle.png">x</a> <a href="steamgolem_square.png">x</a>'
+
+
+def test_default_icon_under_an_internal_name_is_found_in_the_folder(tmp_path):
+    # Blitzcrank's default icon is steamgolem_circle.png: neither blitzcrank_circle_0 nor blitzcrank_circle exist.
+    f = FakeFetch({"": LISTING, "steamgolem_circle.png": _png((9, 9, 9))})
+    icons = IconStore(tmp_path, fetch=f).icons("Blitzcrank", 0)
+    assert [tuple(i[0, 0]) for i in icons] == [(9, 9, 9)]
+    again = FakeFetch({})                                 # second time: straight from the disk cache
+    assert [tuple(i[0, 0]) for i in IconStore(tmp_path, fetch=again).icons("Blitzcrank", 0)] == [(9, 9, 9)]
+    assert again.calls == []
+
+
+def test_an_unusable_folder_listing_means_no_default_icon(tmp_path):
+    f = FakeFetch({"": b"<html>nothing here</html>"})
+    assert IconStore(tmp_path, fetch=f).icons("Nobody", 0) == []
