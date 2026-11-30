@@ -1,3 +1,4 @@
+import pytest
 import json
 import os
 import time
@@ -133,3 +134,19 @@ def test_choose_swaps_in_the_picked_runes_and_items(tmp_path):
     assert picked.runes == b.rune_choices[1].page and picked.core == b.core_choices[2].ids
     assert picked.spells == b.spells and picked.starter == b.starter and picked.boots == b.boots
     assert b.choose(9, 9) == b and b.choose(0, 0) == b
+
+
+def test_average_kda_for_a_champion_in_a_role(tmp_path):
+    s = svc(tmp_path)
+    data = json.loads((FIX / "leesin_jungle.json").read_text(encoding="utf-8"))["data"]
+    want = next(p["stats"]["kda"] for p in data["summary"]["positions"] if p["name"] == "JUNGLE")
+    assert s.avg_kda(64, "JUNGLE") == pytest.approx(want)
+    assert s.avg_kda(99999, "JUNGLE") is None
+
+
+def test_matchup_win_rate_from_the_champions_own_counters(tmp_path):
+    s = svc(tmp_path)
+    data = json.loads((FIX / "leesin_jungle.json").read_text(encoding="utf-8"))["data"]
+    row = max(data["counters"], key=lambda c: c["play"])
+    assert s.matchup_win_rate(64, "JUNGLE", row["champion_id"]) == pytest.approx(row["win"] / row["play"])
+    assert s.matchup_win_rate(64, "JUNGLE", 99999) is None

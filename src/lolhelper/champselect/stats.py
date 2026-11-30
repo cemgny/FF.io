@@ -180,6 +180,24 @@ class StatsService:
             log.warning("unexpected op.gg build payload for %s %s", champion_id, position)
             return None
 
+    def avg_kda(self, champion_id: int, position: str) -> float | None:
+        """The champion's average KDA in that role (op.gg), for the post-game report."""
+        data, _ = self._champion(champion_id, position)
+        try:
+            stats = next(p["stats"] for p in data["summary"]["positions"] if p.get("name") == position)
+            return float(stats["kda"])
+        except (KeyError, TypeError, ValueError, StopIteration):
+            return None
+
+    def matchup_win_rate(self, champion_id: int, position: str, opponent_id: int) -> float | None:
+        """How often the champion beats `opponent_id` in that role (op.gg), or None when not listed."""
+        data, _ = self._champion(champion_id, position)
+        try:
+            row = next(c for c in data.get("counters", []) if int(c["champion_id"]) == opponent_id)
+            return _rate(row) if row.get("play") else None
+        except (KeyError, TypeError, ValueError, StopIteration, AttributeError):
+            return None
+
     def counters_against(self, enemy_id: int, position: str, limit: int = 5) -> list[Counter]:
         data, _ = self._champion(enemy_id, position)
         if data is None:

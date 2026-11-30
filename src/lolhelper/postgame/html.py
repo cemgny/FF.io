@@ -1,0 +1,171 @@
+"""The full post-game report as one self-contained HTML page (inline CSS and SVG; images from Riot's CDN)."""
+
+from __future__ import annotations
+
+from html import escape
+
+from .report import MatchReport
+
+QUEUES = {420: "Ranked Solo/Duo", 440: "Ranked Flex", 400: "Normal Draft", 430: "Normal Blind", 480: "Swiftplay",
+          490: "Quickplay", 870: "Co-op vs AI", 880: "Co-op vs AI", 890: "Co-op vs AI", 0: "Custom"}
+ROLE_TITLE = {"TOP": "Top", "JUNGLE": "Jungle", "MID": "Mid", "ADC": "ADC", "SUPPORT": "Support"}
+OBJECTIVE_TITLE = {"dragon": "Dragon", "elder": "Elder Dragon", "baron": "Baron", "herald": "Rift Herald",
+                   "grubs": "Voidgrub", "atakhan": "Atakhan", "tower": "Tower", "inhibitor": "Inhibitor"}
+MAP_MAX = 14870.0
+
+CSS = """
+:root { --bg:#0b0f14; --panel:#121820; --line:#2a3340; --text:#dfe4ea; --muted:#8c96a0; --gold:#c8aa6e;
+        --good:#5acd78; --bad:#eb5f50; --blue:#4f9bd9; }
+* { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--text);
+  font:14px/1.45 "Segoe UI", system-ui, sans-serif; } main { max-width:1000px; margin:0 auto; padding:24px 16px 48px; }
+h1 { margin:0; font-size:28px; letter-spacing:1px; } h2 { margin:28px 0 10px; font-size:13px; letter-spacing:2px;
+  color:var(--gold); text-transform:uppercase; } .win { color:var(--good); } .loss { color:var(--bad); }
+header { display:flex; gap:16px; align-items:center; } header img { width:72px; height:72px; border-radius:8px;
+  border:2px solid var(--gold); } .sub { color:var(--muted); }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+.tile { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+.tile b { display:block; font-size:20px; } .tile span { color:var(--muted); font-size:12px; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:700px) { .cols { grid-template-columns:1fr; } }
+.box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+ul { margin:0; padding-left:18px; } li { margin:4px 0; } .pos { color:var(--good); } .neg { color:var(--bad); }
+table { width:100%; border-collapse:collapse; } td, th { padding:5px 8px; border-bottom:1px solid var(--line);
+  text-align:left; } th { color:var(--muted); font-weight:600; font-size:12px; } td.n { text-align:right; }
+svg text { fill:var(--muted); font-size:11px; } .chart { width:100%; height:auto; }
+.ours { color:var(--blue); } .theirs { color:var(--bad); } .icon { width:22px; height:22px; border-radius:4px;
+  vertical-align:middle; margin-right:6px; }
+"""
+
+
+def _clock(seconds: float) -> str:
+    s = int(max(0, seconds))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def _signed(v: int, unit: str = "") -> str:
+    cls = "pos" if v > 0 else "neg" if v < 0 else ""
+    return f'<span class="{cls}">{v:+d}{unit}</span>'
+
+
+def _name(info, cid: int) -> str:
+    try:
+        return info.name(cid)
+    except Exception:  # noqa: BLE001
+        return f"#{cid}"
+
+
+def _icon(info, cid: int) -> str:
+    url = getattr(info, "icon_url", lambda _c: None)(cid)
+    return f'<img class="icon" src="{escape(url)}" alt="">' if url else ""
+
+
+def _gold_chart(r: MatchReport) -> str:
+    vals = r.team_gold_diff or [0]
+    w, h, pad = 720, 220, 24
+    top = max(1000, max(abs(v) for v in vals))
+    step = (w - 2 * pad) / max(1, len(vals) - 1)
+    y = lambda v: h / 2 - (v / top) * (h / 2 - pad)  # noqa: E731
+    pts = " ".join(f"{pad + i * step:.1f},{y(v):.1f}" for i, v in enumerate(vals))
+    marks = []
+    for o in r.objectives:
+        if o.kind in ("tower", "inhibitor"):
+            continue
+        x = pad + (o.time / 60) * step
+        colour = "var(--blue)" if o.ours else "var(--bad)"
+        label = f"{_clock(o.time)} {OBJECTIVE_TITLE.get(o.kind, o.kind)} {o.detail}".strip()
+        marks.append(f'<circle cx="{x:.1f}" cy="{h - 8}" r="5" fill="{colour}"><title>{escape(label)}</title></circle>')
+    ticks = "".join(f'<text x="{pad + m * step:.1f}" y="{h / 2 + 14:.0f}">{m}\'</text>'
+                    for m in range(0, len(vals), 5))
+    return (f'<svg class="chart" viewBox="0 0 {w} {h}" role="img" aria-label="Team gold difference">'
+            f'<line x1="{pad}" x2="{w - pad}" y1="{h / 2}" y2="{h / 2}" stroke="#2a3340"/>'
+            f'<text x="{pad}" y="14">+{top // 1000:.0f}k</text><text x="{pad}" y="{h - 18}">-{top // 1000:.0f}k</text>'
+            f'{ticks}<polyline class="gold" fill="none" stroke="var(--gold)" stroke-width="2.5" points="{pts}"/>'
+            f'{"".join(marks)}</svg>')
+
+
+def _map(r: MatchReport, info) -> str:
+    size = 512
+    xy = lambda p: (p[0] / MAP_MAX * size, size - p[1] / MAP_MAX * size)  # noqa: E731
+    url = getattr(info, "map_url", "")
+    parts = [f'<image href="{escape(url)}" width="{size}" height="{size}" opacity="0.85"/>' if url else
+             f'<rect width="{size}" height="{size}" fill="#16202a"/>']
+    for t in r.takedowns:
+        x, y = xy(t.xy)
+        tip = f"{_clock(t.time)} {'kill' if t.kill else 'assist'}: {_name(info, t.victim)}"
+        parts.append(f'<circle class="takedown" cx="{x:.0f}" cy="{y:.0f}" r="7" fill="#5acd78" stroke="#0b0f14">'
+                     f'<title>{escape(tip)}</title></circle>')
+    for d in r.deaths:
+        x, y = xy(d.xy)
+        tip = f"{_clock(d.time)} died to {_name(info, d.killer) if d.killer else 'a turret / minions'}"
+        if d.by_jungler:
+            tip += " (their jungler came)"
+        parts.append(f'<g class="death"><title>{escape(tip)}</title>'
+                     f'<path d="M{x - 7:.0f},{y - 7:.0f} L{x + 7:.0f},{y + 7:.0f} M{x + 7:.0f},{y - 7:.0f} '
+                     f'L{x - 7:.0f},{y + 7:.0f}" stroke="#eb5f50" stroke-width="4"/></g>')
+    return f'<svg class="chart" viewBox="0 0 {size} {size}" role="img" aria-label="Map">{"".join(parts)}</svg>'
+
+
+def render_html(r: MatchReport, info) -> str:
+    me, champ = r.me, _name(info, r.me.champion_id)
+    role = ROLE_TITLE.get(me.role, me.role.title())
+    queue = QUEUES.get(r.queue_id, r.game_mode.title())
+    result = '<span class="win">VICTORY</span>' if r.win else '<span class="loss">DEFEAT</span>'
+    kda = (me.kills + me.assists) / max(1, me.deaths)
+    big = getattr(info, "icon_url", lambda _c: None)(me.champion_id)
+    head = (f'<header>{f"<img src='{escape(big)}' alt=''>" if big else ""}<div><h1>{result}</h1>'
+            f'<div class="sub">{escape(champ)} · {escape(role)} · {escape(queue)} · {_clock(r.duration_s)}'
+            f' · {escape(r.created[:10])}</div></div></header>')
+    tiles = [("KDA", f"{me.kills}/{me.deaths}/{me.assists}", f"{kda:.2f} ratio"),
+             ("CS", f"{me.cs}", f"{me.cs / r.minutes:.1f} per minute"),
+             ("Gold", f"{me.gold / 1000:.1f}k", f"{me.gold / r.minutes:.0f} per minute"),
+             ("Damage", f"{r.damage_share:.0%}", f"{me.damage / 1000:.1f}k to champions"),
+             ("Kill participation", f"{r.kill_participation:.0%}", "of your team's kills"),
+             ("Vision", f"{me.vision}", f"{me.vision / r.minutes:.1f} per minute")]
+    tiles_html = "".join(f'<div class="tile"><span>{escape(a)}</span><b>{escape(b)}</b><span>{escape(c)}</span></div>'
+                         for a, b, c in tiles)
+    versus = ""
+    if r.opponent:
+        rows = "".join(
+            f"<tr><td>{label}</td><td class='n'>{_signed(d.gold)}</td><td class='n'>{_signed(d.cs)}</td>"
+            f"<td class='n'>{_signed(d.xp)}</td><td class='n'>{_signed(d.level)}</td></tr>"
+            for label, d in (("10:00", r.at10), ("15:00", r.at15)) if d)
+        versus = (f"<h2>Against your opponent</h2><div class='box'>{_icon(info, r.opponent.champion_id)}"
+                  f"{escape(_name(info, r.opponent.champion_id))}<table><tr><th>Time</th><th>Gold</th><th>CS</th>"
+                  f"<th>XP</th><th>Level</th></tr>{rows}</table></div>")
+    praise = "".join(f"<li>{escape(t)}</li>" for t in r.praise) or "<li class='sub'>Nothing stood out this time</li>"
+    tips = "".join(f"<li>{escape(t)}</li>" for t in r.tips) or "<li class='sub'>Nothing to fix this time</li>"
+    notes = (f"<div class='cols'><div class='box'><h2>What went well</h2><ul>{praise}</ul></div>"
+             f"<div class='box'><h2>What to work on</h2><ul>{tips}</ul></div></div>")
+    objective_rows = "".join(
+        f"<tr><td>{_clock(o.time)}</td><td>{escape(OBJECTIVE_TITLE.get(o.kind, o.kind))} {escape(o.detail)}</td>"
+        f"<td class='{'ours' if o.ours else 'theirs'}'>{'Your team' if o.ours else 'Enemy'}</td>"
+        f"<td>{'✔ you' if o.involved else ''}</td></tr>" for o in r.objectives)
+    jungle = ""
+    if r.jungle:
+        jg = r.jungle
+        opp = f" (their jungler: {jg.opponent_camps})" if jg.opponent_camps is not None else ""
+        split = (f" · your jungle {jg.own_camps}, theirs {jg.enemy_camps}" if jg.own_camps is not None else "")
+        lanes = "".join(f"<tr><td>{lane}</td><td class='n'>{r.ganks.get(lane, 0)}</td></tr>" for lane in ("TOP", "MID", "BOT"))
+        jungle = (f"<h2>Gank map</h2><div class='cols'><div class='box'>Jungle camps: <b>{jg.camps}</b>{escape(opp)}"
+                  f"{escape(split)}</div><div class='box'><table><tr><th>Lane takedowns before 15:00</th><th></th>"
+                  f"</tr>{lanes}</table></div></div>")
+
+    def team(lines, title):
+        body = "".join(
+            f"<tr><td>{_icon(info, ln.champion_id)}{escape(_name(info, ln.champion_id))}</td>"
+            f"<td>{escape(ROLE_TITLE.get(ln.role, ln.role.title()))}</td><td class='n'>{ln.kills}/{ln.deaths}/{ln.assists}</td>"
+            f"<td class='n'>{ln.cs}</td><td class='n'>{ln.damage / 1000:.1f}k</td><td class='n'>{ln.vision}</td></tr>"
+            for ln in lines)
+        return (f"<div class='box'><h2>{title}</h2><table><tr><th>Champion</th><th>Role</th><th>KDA</th><th>CS</th>"
+                f"<th>Damage</th><th>Vision</th></tr>{body}</table></div>")
+
+    return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+            f"<meta name='viewport' content='width=device-width, initial-scale=1'>"
+            f"<title>{escape(champ)} {'win' if r.win else 'loss'} · Feeder.io</title><style>{CSS}</style></head><body><main>"
+            f"{head}<h2>Your game</h2><div class='tiles'>{tiles_html}</div>{versus}{notes}"
+            f"<h2>Team gold difference</h2><div class='box'>{_gold_chart(r)}</div>"
+            f"<div class='cols'><div><h2>Kills and deaths on the map</h2><div class='box'>{_map(r, info)}"
+            f"<div class='sub'>green: your takedowns · red: your deaths (hover for details)</div></div></div>"
+            f"<div><h2>Objectives</h2><div class='box'><table><tr><th>Time</th><th>Objective</th><th>Taken by</th>"
+            f"<th></th></tr>{objective_rows}</table></div></div></div>{jungle}"
+            f"<div class='cols'>{team(r.allies, 'Your team')}{team(r.enemies, 'Enemy team')}</div>"
+            f"</main></body></html>")
