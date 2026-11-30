@@ -37,3 +37,15 @@ def test_full_report_button_and_close(qtbot):
 def test_panel_fits_its_content(qtbot):
     p, _ = shown(qtbot)
     assert 200 < p.height() < 900
+
+
+def test_team_list_for_the_group_review(qtbot):
+    from lolhelper.postgame.report import build_all
+
+    players = build_all(GAME, TIMELINE, Info())
+    p = PostGamePanel()
+    qtbot.addWidget(p)
+    p.show_report(players[10], Info(), Path("x.html"), players)
+    assert [line.split(" ")[0] for line in p.team_lines] == ["Player6", "Player7", "Player8", "Player9"]
+    graves = next(line for line in p.team_lines if line.startswith("Player7"))
+    assert "Graves" in graves and "15/5/11" in graves and players[7].praise[0] in graves

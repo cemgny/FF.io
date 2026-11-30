@@ -36,8 +36,9 @@ class FakePanel:
     def __init__(self):
         self.shown, self.visible = [], False
 
-    def show_report(self, report, info, path):
+    def show_report(self, report, info, path, players=None):
         self.shown.append((report, path))
+        self.players = players
         self.visible = True
 
     def show(self):
@@ -115,3 +116,12 @@ def test_no_report_when_history_never_updates(tmp_path):
     c.on_lcu("InProgress", None)
     c.on_lcu("EndOfGame", None)
     assert panel.shown == []
+
+
+def test_every_players_report_goes_to_the_panel_and_the_page(tmp_path):
+    c, panel, _ = make(tmp_path, FakeLcu(after=1))
+    c.on_lcu("InProgress", None)
+    c.on_lcu("EndOfGame", None)
+    assert sorted(panel.players) == list(range(1, 11))
+    html = panel.shown[0][1].read_text("utf-8")
+    assert all(f'id="p{pid}"' in html for pid in range(1, 11))

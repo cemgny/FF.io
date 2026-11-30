@@ -15,6 +15,7 @@ QLabel#win { color: rgb(90,205,120); font-size: 20px; font-weight: 700; }
 QLabel#loss { color: rgb(235,95,80); font-size: 20px; font-weight: 700; }
 QLabel#good { color: rgb(150,215,165); font-size: 12px; }
 QLabel#work { color: rgb(240,190,120); font-size: 12px; }
+QLabel#mate { color: #f0e6d2; font-size: 13px; font-weight: 700; padding-top: 4px; }
 QPushButton#close { background: transparent; color: #8c96a0; border: 0; font-size: 16px; padding: 0 4px; }
 QPushButton#close:hover { color: #f0e6d2; }
 """
@@ -33,6 +34,7 @@ class PostGamePanel(QWidget):
         self.setFixedWidth(WIDTH)
         self.praise_lines: list[str] = []
         self.tip_lines: list[str] = []
+        self.team_lines: list[str] = []     # each teammate: name, champion, KDA and their top notes
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 10, 12, 12)
         lay.setSpacing(6)
@@ -70,7 +72,8 @@ class PostGamePanel(QWidget):
         self._body.addWidget(lbl)
         return lbl
 
-    def show_report(self, r, info, path) -> None:
+    def show_report(self, r, info, path, players: dict | None = None) -> None:
+        """`r` is this player's report; `players` (participant id -> report) adds the team list for the group review."""
         self._clear()
         me = r.me
         name = lambda cid: info.name(cid) if info else f"#{cid}"  # noqa: E731
@@ -93,6 +96,21 @@ class PostGamePanel(QWidget):
         self._add("WHAT TO WORK ON", "section", wrap=False)
         for t in self.tip_lines or ["Nothing to fix this time"]:
             self._add(f"•  {t}", "work")
+        self.team_lines = []
+        mates = [players[ln.participant_id] for ln in r.allies
+                 if players and ln.participant_id != me.participant_id and ln.participant_id in players]
+        if mates:
+            self._body.addWidget(_rule())
+            self._add("TEAM", "section", wrap=False)
+            for m in mates:
+                who = m.name or name(m.me.champion_id)
+                head = f"{who} · {name(m.me.champion_id)} {m.me.kills}/{m.me.deaths}/{m.me.assists}"
+                notes = [(f"+  {m.praise[0]}", "good")] if m.praise else []
+                notes += [(f"•  {m.tips[0]}", "work")] if m.tips else []
+                self.team_lines.append("\n".join([head] + [t for t, _ in notes]))
+                self._add(head, "mate")
+                for text, style in notes:
+                    self._add(text, style)
         self._fit()
 
     def _fit(self) -> None:

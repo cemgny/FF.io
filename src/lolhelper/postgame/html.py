@@ -31,6 +31,8 @@ ul { margin:0; padding-left:18px; } li { margin:4px 0; } .pos { color:var(--good
 table { width:100%; border-collapse:collapse; } td, th { padding:5px 8px; border-bottom:1px solid var(--line);
   text-align:left; } th { color:var(--muted); font-weight:600; font-size:12px; } td.n { text-align:right; }
 svg text { fill:var(--muted); font-size:11px; } .chart { width:100%; height:auto; }
+.player { border-top:1px solid var(--line); margin-top:24px; padding-top:16px; } a { color:var(--text); text-decoration:none; } a:hover { color:var(--gold); } .mapbox { max-width:520px; } .game h1 { font-size:30px; }
+header .back { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; } header .back:hover { color:var(--gold); }
 .ours { color:var(--blue); } .theirs { color:var(--bad); } .icon { width:22px; height:22px; border-radius:4px;
   vertical-align:middle; margin-right:6px; }
 """
@@ -104,21 +106,22 @@ def _map(r: MatchReport, info) -> str:
     return f'<svg class="chart" viewBox="0 0 {size} {size}" role="img" aria-label="Map">{"".join(parts)}</svg>'
 
 
-def render_html(r: MatchReport, info) -> str:
+def _player_section(r: MatchReport, info) -> str:
+    """One player's part of the page: header, numbers, against their opponent, notes, their map, their jungle."""
     me, champ = r.me, _name(info, r.me.champion_id)
     role = ROLE_TITLE.get(me.role, me.role.title())
-    queue = QUEUES.get(r.queue_id, r.game_mode.title())
-    result = '<span class="win">VICTORY</span>' if r.win else '<span class="loss">DEFEAT</span>'
-    kda = (me.kills + me.assists) / max(1, me.deaths)
     big = getattr(info, "icon_url", lambda _c: None)(me.champion_id)
-    head = (f'<header>{f"<img src='{escape(big)}' alt=''>" if big else ""}<div><h1>{result}</h1>'
-            f'<div class="sub">{escape(champ)} · {escape(role)} · {escape(queue)} · {_clock(r.duration_s)}'
-            f' · {escape(r.created[:10])}</div></div></header>')
+    who = f" · {escape(r.name)}" if r.name else ""
+    result = '<span class="win">Win</span>' if r.win else '<span class="loss">Loss</span>'
+    kda = (me.kills + me.assists) / max(1, me.deaths)
+    head = (f'<header>{f"<img src={chr(39)}{escape(big)}{chr(39)} alt={chr(39)}{chr(39)}>" if big else ""}<div>'
+            f'<h1>{escape(champ)}</h1><div class="sub">{escape(role)}{who} · {result}</div></div>'
+            f'<a class="back" href="#teams">↑ All players</a></header>')
     tiles = [("KDA", f"{me.kills}/{me.deaths}/{me.assists}", f"{kda:.2f} ratio"),
              ("CS", f"{me.cs}", f"{me.cs / r.minutes:.1f} per minute"),
              ("Gold", f"{me.gold / 1000:.1f}k", f"{me.gold / r.minutes:.0f} per minute"),
              ("Damage", f"{r.damage_share:.0%}", f"{me.damage / 1000:.1f}k to champions"),
-             ("Kill participation", f"{r.kill_participation:.0%}", "of your team's kills"),
+             ("Kill participation", f"{r.kill_participation:.0%}", "of the team's kills"),
              ("Vision", f"{me.vision}", f"{me.vision / r.minutes:.1f} per minute")]
     tiles_html = "".join(f'<div class="tile"><span>{escape(a)}</span><b>{escape(b)}</b><span>{escape(c)}</span></div>'
                          for a, b, c in tiles)
@@ -128,44 +131,65 @@ def render_html(r: MatchReport, info) -> str:
             f"<tr><td>{label}</td><td class='n'>{_signed(d.gold)}</td><td class='n'>{_signed(d.cs)}</td>"
             f"<td class='n'>{_signed(d.xp)}</td><td class='n'>{_signed(d.level)}</td></tr>"
             for label, d in (("10:00", r.at10), ("15:00", r.at15)) if d)
-        versus = (f"<h2>Against your opponent</h2><div class='box'>{_icon(info, r.opponent.champion_id)}"
+        versus = (f"<h2>Against the lane opponent</h2><div class='box'>{_icon(info, r.opponent.champion_id)}"
                   f"{escape(_name(info, r.opponent.champion_id))}<table><tr><th>Time</th><th>Gold</th><th>CS</th>"
                   f"<th>XP</th><th>Level</th></tr>{rows}</table></div>")
     praise = "".join(f"<li>{escape(t)}</li>" for t in r.praise) or "<li class='sub'>Nothing stood out this time</li>"
     tips = "".join(f"<li>{escape(t)}</li>" for t in r.tips) or "<li class='sub'>Nothing to fix this time</li>"
     notes = (f"<div class='cols'><div class='box'><h2>What went well</h2><ul>{praise}</ul></div>"
              f"<div class='box'><h2>What to work on</h2><ul>{tips}</ul></div></div>")
-    objective_rows = "".join(
-        f"<tr><td>{_clock(o.time)}</td><td>{escape(OBJECTIVE_TITLE.get(o.kind, o.kind))} {escape(o.detail)}</td>"
-        f"<td class='{'ours' if o.ours else 'theirs'}'>{'Your team' if o.ours else 'Enemy'}</td>"
-        f"<td>{'✔ you' if o.involved else ''}</td></tr>" for o in r.objectives)
     jungle = ""
     if r.jungle:
         jg = r.jungle
         opp = f" (their jungler: {jg.opponent_camps})" if jg.opponent_camps is not None else ""
-        split = (f" · your jungle {jg.own_camps}, theirs {jg.enemy_camps}" if jg.own_camps is not None else "")
+        split = (f" · own jungle {jg.own_camps}, enemy jungle {jg.enemy_camps}" if jg.own_camps is not None else "")
         lanes = "".join(f"<tr><td>{lane}</td><td class='n'>{r.ganks.get(lane, 0)}</td></tr>" for lane in ("TOP", "MID", "BOT"))
         jungle = (f"<h2>Gank map</h2><div class='cols'><div class='box'>Jungle camps: <b>{jg.camps}</b>{escape(opp)}"
                   f"{escape(split)}</div><div class='box'><table><tr><th>Lane takedowns before 15:00</th><th></th>"
                   f"</tr>{lanes}</table></div></div>")
+    game_map = (f"<h2>Kills and deaths on the map</h2><div class='box mapbox'>{_map(r, info)}"
+                f"<div class='sub'>green: takedowns · red: deaths (hover for details)</div></div>")
+    return (f'<section class="player" id="p{me.participant_id}">{head}<div class="tiles">{tiles_html}</div>'
+            f"{versus}{notes}{game_map}{jungle}</section>")
+
+
+def render_html(r: MatchReport, info, players: dict | None = None) -> str:
+    """The page for report `r` (the player this report is for); with `players` (participant id -> report) every
+    player gets a section, opened by clicking their row in the team tables (theirs shows first: `r`'s)."""
+    players = dict(players or {r.me.participant_id: r})
+    players.setdefault(r.me.participant_id, r)
+    queue = QUEUES.get(r.queue_id, r.game_mode.title())
+    result = '<span class="win">VICTORY</span>' if r.win else '<span class="loss">DEFEAT</span>'
+    champ = _name(info, r.me.champion_id)
+    role = ROLE_TITLE.get(r.me.role, r.me.role.title())
+    top = (f"<div class='game'><h1>{result}</h1><div class='sub'>{escape(champ)} · {escape(role)} · {escape(queue)}"
+           f" · {_clock(r.duration_s)} · {escape(r.created[:10])}</div></div>")
+    objective_rows = "".join(
+        f"<tr><td>{_clock(o.time)}</td><td>{escape(OBJECTIVE_TITLE.get(o.kind, o.kind))} {escape(o.detail)}</td>"
+        f"<td class='{'ours' if o.ours else 'theirs'}'>{'Your team' if o.ours else 'Enemy'}</td>"
+        f"<td>{'✔ you' if o.involved else ''}</td></tr>" for o in r.objectives)
 
     def team(lines, title):
         body = "".join(
-            f"<tr><td>{_icon(info, ln.champion_id)}{escape(_name(info, ln.champion_id))}</td>"
+            f'<tr><td><a href="#p{ln.participant_id}">{_icon(info, ln.champion_id)}'
+            f"{escape(_name(info, ln.champion_id))}</a>"
+            f"<div class='sub'>{escape(players[ln.participant_id].name) if ln.participant_id in players else ''}</div></td>"
             f"<td>{escape(ROLE_TITLE.get(ln.role, ln.role.title()))}</td><td class='n'>{ln.kills}/{ln.deaths}/{ln.assists}</td>"
             f"<td class='n'>{ln.cs}</td><td class='n'>{ln.damage / 1000:.1f}k</td><td class='n'>{ln.vision}</td></tr>"
             for ln in lines)
-        return (f"<div class='box'><h2>{title}</h2><table><tr><th>Champion</th><th>Role</th><th>KDA</th><th>CS</th>"
-                f"<th>Damage</th><th>Vision</th></tr>{body}</table></div>")
+        return (f"<div class='box'><h2>{title}</h2><table><tr><th>Champion (click for details)</th><th>Role</th>"
+                f"<th>KDA</th><th>CS</th><th>Damage</th><th>Vision</th></tr>{body}</table></div>")
 
+    sections = "".join(_player_section(players[pid], info) for pid in sorted(players))
+    default = (f".player {{ display:none; }} .player:target {{ display:block; }} "
+               f"main:not(:has(.player:target)) #p{r.me.participant_id} {{ display:block; }}")
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width, initial-scale=1'>"
-            f"<title>{escape(champ)} {'win' if r.win else 'loss'} · Feeder.io</title><style>{CSS}</style></head><body><main>"
-            f"{head}<h2>Your game</h2><div class='tiles'>{tiles_html}</div>{versus}{notes}"
+            f"<title>{escape(champ)} {'win' if r.win else 'loss'} · Feeder.io</title>"
+            f"<style>{CSS}{default}</style></head><body><main>"
+            f"{top}<div class='cols' id=\"teams\">{team(r.allies, 'Your team')}{team(r.enemies, 'Enemy team')}</div>"
+            f"{sections}"
             f"<h2>Team gold difference</h2><div class='box'>{_gold_chart(r)}</div>"
-            f"<div class='cols'><div><h2>Kills and deaths on the map</h2><div class='box'>{_map(r, info)}"
-            f"<div class='sub'>green: your takedowns · red: your deaths (hover for details)</div></div></div>"
-            f"<div><h2>Objectives</h2><div class='box'><table><tr><th>Time</th><th>Objective</th><th>Taken by</th>"
-            f"<th></th></tr>{objective_rows}</table></div></div></div>{jungle}"
-            f"<div class='cols'>{team(r.allies, 'Your team')}{team(r.enemies, 'Enemy team')}</div>"
+            f"<h2>Objectives</h2><div class='box'><table><tr><th>Time</th><th>Objective</th><th>Taken by</th>"
+            f"<th></th></tr>{objective_rows}</table></div>"
             f"</main></body></html>")

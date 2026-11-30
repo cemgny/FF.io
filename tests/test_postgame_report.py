@@ -137,3 +137,14 @@ def test_mixed_signals_at_10_are_not_called_ahead_or_behind(jungler):
     # Graves at 10:00: -282 gold but +18 CS against Zaahen: neither "ahead" nor "behind"
     assert not any("at 10:00" in t for t in jungler.praise + jungler.tips)
     assert all("jungles" not in t for t in jungler.praise + jungler.tips)
+
+
+def test_a_report_for_every_player_for_the_team_review():
+    from lolhelper.postgame.report import build_all
+
+    reports = build_all(GAME, TIMELINE, Info())
+    assert sorted(reports) == list(range(1, 11))
+    for pid, r in reports.items():
+        assert r.me.participant_id == pid and (r.praise or r.tips)
+    assert reports[10].name == "Me" and reports[7].name == "Player7"
+    assert reports[7].opponent.participant_id == 2 and reports[2].opponent.participant_id == 7   # junglers

@@ -51,3 +51,26 @@ def test_text_is_escaped():
     r.praise.append("<script>alert(1)</script>")
     html = render_html(r, HtmlInfo())
     assert "<script>alert(1)" not in html and "&lt;script&gt;" in html
+
+
+def test_every_player_has_a_section_opened_from_the_team_tables():
+    from lolhelper.postgame.report import build_all
+
+    players = build_all(GAME, TIMELINE, HtmlInfo())
+    me = players[10]
+    html = render_html(me, HtmlInfo(), players)
+    for pid, r in players.items():
+        assert f'id="p{pid}"' in html and f'href="#p{pid}"' in html
+        for note in r.praise + r.tips:
+            assert note.replace("'", "&#x27;") in html
+    assert "Player7" in html and "#p10" in html                    # names shown; my section open by default
+    assert html.count('class="death"') == sum(len(r.deaths) for r in players.values())
+    assert html.count('<polyline class="gold"') == 1                # the gold graph is the game's, shown once
+
+
+def test_each_player_section_links_back_to_the_team_tables():
+    from lolhelper.postgame.report import build_all
+
+    players = build_all(GAME, TIMELINE, HtmlInfo())
+    html = render_html(players[10], HtmlInfo(), players)
+    assert 'id="teams"' in html and html.count('href="#teams"') == len(players)

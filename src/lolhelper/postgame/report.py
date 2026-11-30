@@ -108,6 +108,7 @@ class MatchReport:
     takedowns: list[Takedown]
     jungle: JungleLine | None
     ganks: dict[str, int]
+    name: str = ""                      # the player's in-game name (for the team review)
     praise: list[str] = field(default_factory=list)
     tips: list[str] = field(default_factory=list)
 
@@ -159,14 +160,40 @@ def _xy(e: dict) -> tuple[int, int]:
     return int(pos.get("x", 0)), int(pos.get("y", 0))
 
 
+def player_names(game: dict) -> dict[int, str]:
+    return {int(i["participantId"]): str((i.get("player") or {}).get("gameName") or "")
+            for i in game.get("participantIdentities", [])}
+
+
 def build_report(game: dict, timeline: dict, puuid: str, info=None) -> MatchReport | None:
     """info (optional) knows champions: name(id), tags(id), avg_kda(id, role), matchup(id, role, opp_id) -> my win
     rate. Without it the notes stay generic. None when `puuid` did not play this game."""
+    pid = participant_id(game, puuid)
+    return None if pid is None else build_report_for(game, timeline, pid, info)
+
+
+def participant_id(game: dict, puuid: str) -> int | None:
+    """Which participant `puuid` was in this game (None when they did not play it)."""
     pid = next((i["participantId"] for i in game.get("participantIdentities", [])
                 if (i.get("player") or {}).get("puuid") == puuid), None)
-    if pid is None:
-        return None
+    return None if pid is None else int(pid)
+
+
+def build_all(game: dict, timeline: dict, info=None) -> dict[int, MatchReport]:
+    """A report for every player of the game (the team review): participant id -> report."""
+    out = {}
+    for p in game.get("participants", []):
+        r = build_report_for(game, timeline, int(p["participantId"]), info)
+        if r is not None:
+            out[r.me.participant_id] = r
+    return out
+
+
+def build_report_for(game: dict, timeline: dict, pid: int, info=None) -> MatchReport | None:
+    """The report from the point of view of participant `pid`."""
     lines = {p["participantId"]: _line(p) for p in game["participants"]}
+    if pid not in lines:
+        return None
     me = lines[pid]
     allies = [ln for ln in lines.values() if ln.team_id == me.team_id]
     enemies = [ln for ln in lines.values() if ln.team_id != me.team_id]
@@ -242,6 +269,7 @@ def build_report(game: dict, timeline: dict, puuid: str, info=None) -> MatchRepo
         team_gold_diff=team_gold, my_gold=my_gold, opponent_gold=opp_gold,
         objectives=objectives, deaths=deaths, takedowns=takedowns, jungle=jungle, ganks=ganks,
     )
+    report.name = player_names(game).get(pid, "")
     report.praise, report.tips = notes(report, info)
     return report
 

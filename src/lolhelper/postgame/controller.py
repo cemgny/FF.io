@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, Signal
 
 from ..fileutil import atomic_write
 from .html import render_html
-from .report import build_report
+from .report import build_all, participant_id
 
 log = logging.getLogger(__name__)
 
@@ -93,21 +93,22 @@ class PostGameController(QObject):
                 log.info("post-game: no details for game %s", game_id)
                 return
             info = self._info_factory()
-            report = build_report(game, timeline, puuid, info)
+            players = build_all(game, timeline, info)           # everyone's report: the group reviews together
+            report = players.get(participant_id(game, puuid))
             if report is None:
                 return
             path = self._dir / _file_name(report, info)
             path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_write(path, render_html(report, info).encode("utf-8"))
-            self._ready.emit((report, info, path))
+            atomic_write(path, render_html(report, info, players).encode("utf-8"))
+            self._ready.emit((report, info, path, players))
         except Exception:  # noqa: BLE001 - a report must never take the app down
             log.exception("post-game report failed")
 
     # ---- results ---------------------------------------------------------------------------------------------
     def _on_ready(self, payload) -> None:
-        report, info, path = payload
+        report, info, path, players = payload
         self._path = path
-        self._panel.show_report(report, info, path)
+        self._panel.show_report(report, info, path, players)
         self._place(self._panel)
         self._panel.show()
 
