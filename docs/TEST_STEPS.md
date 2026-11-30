@@ -47,7 +47,7 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Objektif kareleri:** varsayılan yer item panelinin hemen üstü. Ejderha karesi saat yönünde açılan karartmayla
       geri sayıyor; 8:00'de böcek karesi "UP"; böceklerden sonra Herald, sonra Baron.
 - [ ] **Düşman durum noktaları (yeni):** karelerin hemen sağında **TOP · JNG · MID · BOT · SUP**, her birinin altında
-      bir nokta — 🟢 kendi lane'inde (jungler: son 10 sn içinde görüldü), 🟠 MISS (10 sn görünmedi / lane'den çıktı),
+      bir nokta — 🟢 kendi lane'inde (jungler: son 5 sn içinde görüldü), 🟠 MISS (5 sn görünmedi / lane'den çıktı),
       🔴 ölü, ⚪ gri = henüz bilgi yok. Jungler oynarken de görünmeli. Tepsi → **Lane status dots** ile aç/kapat.
       (Botlara karşı özel oyunda pozisyon bilgisi gelirse lane noktaları dolar; gelmezse yalnızca JNG çalışır.)
 - [ ] **Dalga çubukları + GANK (yeni):** TOP/MID/BOT noktalarının altında ince çubuk: sol = bizim kule, sağ = onların;
@@ -60,7 +60,7 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Lane göstergeleri** (bir lane şampiyonuyla): karelerin **üstünde** "NEXT WAVE m:ss" (cannon dalgasında
       "· CANNON"), "PUSH SAFE / PUSH RISKY / WAVE INCOMING / EVEN WAVE", altın yetince "ITEM …g · <item>", canın
       azalınca / dalga itilmişken "BACK" + sebep. Ölüyken ve üste dönmüşken öneri yok.
-- [ ] **MISS uyarısı:** herhangi bir lane'deki rakip koridordan çıkıp 10 sn görünmeyince "MID MISSING" (TOP/BOT/SUP)
+- [ ] **MISS uyarısı:** herhangi bir lane'deki rakip koridordan çıkıp 5 sn görünmeyince (⚙ → **MISS after** ile 3–30 sn) "MID MISSING" (TOP/BOT/SUP)
       + ses — sadece kendi lane'in için değil, hepsi için.
 - [ ] **Build paneli:** Ctrl+Alt+B ile aç/kapat; karşı takımın itemlarına göre önerilen itemler. Item üzerine gelince
       isim, fiyat ve açıklama. Tepsi → **Move build panel** ile yerini değiştir.

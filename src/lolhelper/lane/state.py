@@ -152,6 +152,10 @@ class MissTracker:
         self._alerted: set[str] = set()
         self._last_update: float | None = None
 
+    def set_min_unseen(self, seconds: float) -> None:
+        """The MISS time can change during a game (gear panel): it applies from the next frame on."""
+        self._min = seconds
+
     def update(self, game_time: float, sightings: list[Sighting], enemy_laners: dict[str, str],
                ally_in_lane: dict[str, bool], dead: set[str]) -> list[str]:
         if self._last_update is not None and game_time - self._last_update > FRAME_GAP_S:

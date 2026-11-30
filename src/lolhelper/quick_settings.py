@@ -7,12 +7,12 @@ the Shift+drag watcher) instead of waiting for Qt events. A Shift+click is a dra
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 
-from .config import OVERLAY_SCALE_MAX, OVERLAY_SCALE_MIN, OVERLAY_SCALE_STEP
 from .objective_tiles import MARGIN, TILE_BG, clamp_into
 from .overlay import OverlayWindow
 
@@ -41,6 +41,22 @@ def _gear_path(c: QPointF, r: float, teeth: int = 8) -> QPainterPath:
     hole = QPainterPath()
     hole.addEllipse(c, r * 0.32, r * 0.32)
     return path.subtracted(hole)
+
+
+@dataclass(frozen=True)
+class Stepper:
+    """A "label  −  value  +" row of the settings panel."""
+    label: str
+    get: Callable[[], float]
+    set: Callable[[float], None]
+    low: float
+    high: float
+    step: float
+    fmt: str = "{}"
+
+    def text(self) -> str:
+        v = self.get()
+        return self.fmt.format(int(v) if float(v).is_integer() else v)
 
 
 class Gear(OverlayWindow):
@@ -81,7 +97,7 @@ class SettingsPanel(OverlayWindow):
     def __init__(self):
         super().__init__()
         self.items: list[tuple[str, bool | None]] = []   # None: a button row (no switch)
-        self.size_value: int | None = None   # shown as a last "Overlay size" row when set
+        self.stepper_texts: list[tuple[str, str]] = []   # (label, value) rows under the switches
         self._px = 44
         self._resize()
 
@@ -93,7 +109,7 @@ class SettingsPanel(OverlayWindow):
 
     def _resize(self) -> None:
         w = max(180, round(self._px * 4.6))
-        footer = self._row_h() + 6 if self.size_value is not None else 0
+        footer = len(self.stepper_texts) * self._row_h() + 6 if self.stepper_texts else 0
         self.setFixedSize(w, self._title_h() + len(self.items) * self._row_h() + footer + 10)
 
     def set_scale(self, tile_px: int) -> None:
@@ -109,34 +125,34 @@ class SettingsPanel(OverlayWindow):
                 self._resize()
             self.update()
 
-    def set_size_value(self, value: int | None) -> None:
-        if value != self.size_value:
-            resize = (value is None) != (self.size_value is None)
-            self.size_value = value
+    def set_steppers(self, texts: list[tuple[str, str]]) -> None:
+        if texts != self.stepper_texts:
+            resize = len(texts) != len(self.stepper_texts)
+            self.stepper_texts = list(texts)
             if resize:
                 self._resize()
             self.update()
 
-    def _footer_rect(self) -> QRectF:
-        return QRectF(4, self._title_h() + 4 + len(self.items) * self._row_h() + 6, self.width() - 8, self._row_h())
+    def _stepper_rect(self, i: int) -> QRectF:
+        top = self._title_h() + 4 + len(self.items) * self._row_h() + 6
+        return QRectF(4, top + i * self._row_h(), self.width() - 8, self._row_h())
 
-    def size_button(self, sign: int) -> QRectF:
-        """The − (sign -1) or + (sign +1) button of the size row, in panel coordinates."""
-        r = self._footer_rect()
+    def stepper_button(self, i: int, sign: int) -> QRectF:
+        """The − (sign -1) or + (sign +1) button of stepper row i, in panel coordinates."""
+        r = self._stepper_rect(i)
         b = r.height() * 0.8
         plus = QRectF(r.right() - 6 - b, r.center().y() - b / 2, b, b)
         if sign > 0:
             return plus
         return QRectF(plus.left() - b * 2.6 - b, plus.top(), b, b)
 
-    def size_at(self, x: int, y: int) -> int | None:
-        """+1 / -1 when a screen point is on the size row's + / − button."""
-        if self.size_value is None:
-            return None
+    def stepper_at(self, x: int, y: int) -> tuple[int, int] | None:
+        """(row, +1 / -1) when a screen point is on a stepper's + / − button."""
         local = QPointF(x - self.x(), y - self.y())
-        for sign in (-1, 1):
-            if self.size_button(sign).contains(local):
-                return sign
+        for i in range(len(self.stepper_texts)):
+            for sign in (-1, 1):
+                if self.stepper_button(i, sign).contains(local):
+                    return i, sign
         return None
 
     def row_rect(self, i: int) -> QRectF:
@@ -189,13 +205,15 @@ class SettingsPanel(OverlayWindow):
             p.drawEllipse(QPointF(knob_x, pill.center().y()), h * 0.38, h * 0.38)
             p.setPen(TEXT if on else MUTED)
             p.drawText(r.adjusted(6, 0, -(pill.width() + 14), 0), Qt.AlignmentFlag.AlignVCenter, label)
-        if self.size_value is not None:
-            f = self._footer_rect()
+        if self.stepper_texts:
+            first = self._stepper_rect(0)
             p.setPen(QPen(BORDER, 1))
-            p.drawLine(QPointF(f.left() + 4, f.top() - 3), QPointF(f.right() - 4, f.top() - 3))
+            p.drawLine(QPointF(first.left() + 4, first.top() - 3), QPointF(first.right() - 4, first.top() - 3))
+        for i, (label, value) in enumerate(self.stepper_texts):
+            f = self._stepper_rect(i)
             p.setPen(TEXT)
-            p.drawText(f.adjusted(6, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, "Overlay size")
-            minus, plus = self.size_button(-1), self.size_button(1)
+            p.drawText(f.adjusted(6, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, label)
+            minus, plus = self.stepper_button(i, -1), self.stepper_button(i, 1)
             for b, sign in ((minus, "−"), (plus, "+")):
                 p.setPen(QPen(GOLD, 1.2))
                 p.setBrush(OFF)
@@ -204,7 +222,7 @@ class SettingsPanel(OverlayWindow):
                 p.drawText(b, Qt.AlignmentFlag.AlignCenter, sign)
             p.setPen(TEXT)
             p.drawText(QRectF(minus.right(), f.top(), plus.left() - minus.right(), f.height()),
-                       Qt.AlignmentFlag.AlignCenter, f"{self.size_value}%")
+                       Qt.AlignmentFlag.AlignCenter, value)
         p.end()
 
 
@@ -213,10 +231,9 @@ class QuickSettings:
     (the tray's own action, so both stay in step), a click anywhere else closes the panel."""
 
     def __init__(self, gear: Gear, panel: SettingsPanel, actions: Callable[[], list],
-                 read_input: Callable[[], tuple[bool, bool, tuple[int, int]]],
-                 scale: Callable[[], int] | None = None, set_scale: Callable[[int], None] | None = None):
+                 read_input: Callable[[], tuple[bool, bool, tuple[int, int]]], steppers: Sequence[Stepper] = ()):
         self._gear, self._panel = gear, panel
-        self._scale, self._set_scale = scale, set_scale
+        self._steppers = list(steppers)
         self._actions = actions
         self._read = read_input
         self._was_down = False
@@ -255,8 +272,7 @@ class QuickSettings:
 
     def _refresh(self) -> None:
         self._panel.set_items([(a.text(), a.isChecked() if a.isCheckable() else None) for a in self._actions()])
-        if self._scale is not None:
-            self._panel.set_size_value(self._scale())
+        self._panel.set_steppers([(st.label, st.text()) for st in self._steppers])
 
     def _open(self) -> None:
         self._refresh()
@@ -282,12 +298,13 @@ class QuickSettings:
             return
         if not self.is_open:
             return
-        sign = self._panel.size_at(x, y)
-        if sign is not None:
-            now = self._scale()
-            new = max(OVERLAY_SCALE_MIN, min(OVERLAY_SCALE_MAX, now + sign * OVERLAY_SCALE_STEP))
+        hit = self._panel.stepper_at(x, y)
+        if hit is not None:
+            st = self._steppers[hit[0]]
+            now = st.get()
+            new = max(st.low, min(st.high, now + hit[1] * st.step))
             if new != now:
-                self._set_scale(new)
+                st.set(new)
                 self._refresh()
             return
         row = self._panel.row_at(x, y)

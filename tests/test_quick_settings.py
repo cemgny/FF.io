@@ -1,6 +1,6 @@
 import pytest
 
-from lolhelper.quick_settings import Gear, QuickSettings, SettingsPanel
+from lolhelper.quick_settings import Gear, QuickSettings, SettingsPanel, Stepper
 
 CLIENT = (0, 0, 2560, 1440)
 TILES = (1500, 1180)   # objective tiles window top-left
@@ -155,15 +155,18 @@ def test_hide_from_capture_is_a_switch_in_the_tray_and_the_gear_panel(qtbot, mon
     assert s.hide_from_capture is True and applied == [True] and saved == [1]
 
 
-def make_sized(qtbot, scale=100):
+def make_sized(qtbot, scale=100, miss=5):
     gear, panel = Gear(), SettingsPanel()
     qtbot.addWidget(gear)
     qtbot.addWidget(panel)
     actions = [FakeAction("Sound", True)]
-    state = {"scale": scale}
+    state = {"scale": scale, "miss": miss}
     inp = FakeInput()
-    qs = QuickSettings(gear, panel, lambda: actions, inp, scale=lambda: state["scale"],
-                       set_scale=lambda v: state.update(scale=v))
+    steppers = [
+        Stepper("Overlay size", lambda: state["scale"], lambda v: state.update(scale=v), 60, 200, 10, "{}%"),
+        Stepper("MISS after", lambda: state["miss"], lambda v: state.update(miss=v), 3, 30, 1, "{} s"),
+    ]
+    qs = QuickSettings(gear, panel, lambda: actions, inp, steppers=steppers)
     qs.place(TILES, PX, CLIENT)
     qs.set_active(True)
     return qs, gear, panel, state, inp
@@ -172,8 +175,8 @@ def make_sized(qtbot, scale=100):
 def test_size_row_steps_the_overlay_size(qtbot):
     qs, gear, panel, state, inp = make_sized(qtbot)
     click(qs, inp, center(gear))
-    assert panel.size_value == 100
-    plus, minus = panel.size_button(+1), panel.size_button(-1)
+    assert panel.stepper_texts == [("Overlay size", "100%"), ("MISS after", "5 s")]
+    plus, minus = panel.stepper_button(0, +1), panel.stepper_button(0, -1)
     click(qs, inp, (panel.x() + plus.center().x(), panel.y() + plus.center().y()))
     assert state["scale"] == 110 and panel.isVisible()
     click(qs, inp, (panel.x() + minus.center().x(), panel.y() + minus.center().y()))
@@ -184,7 +187,7 @@ def test_size_row_steps_the_overlay_size(qtbot):
 def test_size_stops_at_its_limits(qtbot):
     qs, gear, panel, state, inp = make_sized(qtbot, scale=200)
     click(qs, inp, center(gear))
-    plus = panel.size_button(+1)
+    plus = panel.stepper_button(0, +1)
     click(qs, inp, (panel.x() + plus.center().x(), panel.y() + plus.center().y()))
     assert state["scale"] == 200
 
@@ -238,3 +241,14 @@ def test_tray_offers_calibration_in_the_gear_panel(qtbot):
     assert last.text() == "Calibrate minimap" and not last.isCheckable()
     last.trigger()
     assert opened == [1]
+
+
+def test_miss_row_steps_the_miss_time_by_a_second(qtbot):
+    qs, gear, panel, state, inp = make_sized(qtbot, miss=5)
+    click(qs, inp, center(gear))
+    plus, minus = panel.stepper_button(1, +1), panel.stepper_button(1, -1)
+    click(qs, inp, (panel.x() + plus.center().x(), panel.y() + plus.center().y()))
+    assert state == {"scale": 100, "miss": 6} and panel.stepper_texts[1] == ("MISS after", "6 s")
+    for _ in range(5):
+        click(qs, inp, (panel.x() + minus.center().x(), panel.y() + minus.center().y()))
+    assert state["miss"] == 3                                   # never below 3 s

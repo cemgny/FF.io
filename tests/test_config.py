@@ -149,3 +149,13 @@ def test_the_diagnosis_logs_to_its_own_file(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "Feeder.io.exe"))
     assert log_path("feeder-diagnose.log") == tmp_path / "feeder-diagnose.log"   # never truncates the app's log
+
+
+def test_miss_calls_after_5_seconds_by_default_and_kept_in_range(tmp_path):
+    from lolhelper.config import Settings, SettingsStore
+
+    assert Settings().miss_unseen_s == 5.0
+    path = tmp_path / "settings.json"
+    for raw, expected in (("2", 5.0), ("90", 5.0), ("12", 12.0)):
+        path.write_text('{"miss_unseen_s": %s}' % raw, encoding="utf-8")
+        assert SettingsStore(path).load().miss_unseen_s == expected

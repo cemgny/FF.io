@@ -93,7 +93,7 @@ def test_disabled_setting_hides_hud():
 
 
 def test_miss_alert_and_sound():
-    c, _, alerts, sounds = make()
+    c, _, alerts, sounds = make(Settings(miss_unseen_s=10.0))
     session = feed(c, game(t=300.0), now=100.0)
     ally = Sighting("ChampA1", "ORDER", MID(0.33), 0.95)
     c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), ally])
@@ -122,7 +122,7 @@ def test_miss_alerts_can_be_turned_off():
 
 
 def test_miss_alerts_for_every_lane_even_as_jungler():
-    c, hud, alerts, _ = make()
+    c, hud, alerts, _ = make(Settings(miss_unseen_s=10.0))
     session = feed(c, game(position="JUNGLE", t=300.0, enemy_mid_pos="TOP"), now=100.0)   # B1 (Zed) plays TOP
     ally = Sighting("ChampA2", "ORDER", (1100.0, 6500.0), 0.95)
     c.on_sightings(100.0, [Sighting("Zed", "CHAOS", (1100.0, 9000.0), 0.95), ally])
@@ -345,3 +345,18 @@ def test_bot_gank_ignores_an_unseen_support_but_not_a_missing_one():
         c.on_minions(t, PUSHED_BOT)
     c.tick(t)
     assert dict(dots.states[-1])["SUP"] == "miss" and "BOT" not in dots.ganks[-1]
+
+
+def test_miss_time_changed_during_a_game_applies_at_once():
+    s = Settings(miss_unseen_s=10.0)
+    c, _, alerts, _ = make(s)
+    session = feed(c, game(t=300.0), now=100.0)
+    ally = Sighting("ChampA1", "ORDER", MID(0.33), 0.95)
+    c.on_sightings(100.0, [Sighting("Zed", "CHAOS", MID(0.5), 0.95), ally])
+    s.miss_unseen_s = 5.0                                       # changed in the gear panel mid-game
+    t = 100.0
+    while t < 106.0:
+        t += 0.5
+        session.on_raw(game(t=300.0 + (t - 100.0)), now=t)
+        c.on_sightings(t, [ally])
+    assert [a.text for a in alerts] == ["MID MISSING"]

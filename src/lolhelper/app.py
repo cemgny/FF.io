@@ -17,7 +17,8 @@ from PySide6.QtCore import QPoint, QThread, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from . import APP_NAME, winutil
-from .config import SettingsStore, log_path, settings_path
+from .config import (MISS_UNSEEN_MAX, MISS_UNSEEN_MIN, MISS_UNSEEN_STEP, OVERLAY_SCALE_MAX, OVERLAY_SCALE_MIN,
+                     OVERLAY_SCALE_STEP, SettingsStore, log_path, settings_path)
 from .cursorlock import CursorLock
 from .dragon import Alert
 from .hotkeys import HotkeyManager
@@ -39,7 +40,7 @@ from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, row_origi
 from .lane.controller import LaneController
 from .dragger import TICK_MS as DRAG_TICK_MS
 from .dragger import ShiftDrag, panel_target, tiles_group_target
-from .quick_settings import Gear, QuickSettings, SettingsPanel
+from .quick_settings import Gear, QuickSettings, SettingsPanel, Stepper
 from .lane.dots import LaneDots
 from .lane.hud import LaneHud
 from .build.controller import BuildController
@@ -384,13 +385,21 @@ def main(argv: list[str] | None = None) -> int:
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
                       on_move_objectives=move_objectives, on_move_build_panel=move_build_panel)
     tiles_window.finish_requested.connect(lambda: tray.move_objectives_action.setChecked(False))
-    def set_overlay_scale(value: int) -> None:
-        settings.overlay_scale = value
+    def set_overlay_scale(value: float) -> None:
+        settings.overlay_scale = int(value)
         persist()
         tray.sync()
 
-    quick = QuickSettings(gear, settings_panel, tray.panel_actions, winutil.drag_input,
-                          scale=lambda: settings.overlay_scale, set_scale=set_overlay_scale)
+    def set_miss_time(value: float) -> None:
+        settings.miss_unseen_s = float(value)
+        persist()
+
+    quick = QuickSettings(gear, settings_panel, tray.panel_actions, winutil.drag_input, steppers=[
+        Stepper("Overlay size", lambda: settings.overlay_scale, set_overlay_scale,
+                OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP, "{}%"),
+        Stepper("MISS after", lambda: settings.miss_unseen_s, set_miss_time,
+                MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP, "{} s"),
+    ])
     build_panel.finish_requested.connect(lambda: tray.move_build_action.setChecked(False))
 
     def toggle_cursor_lock() -> None:

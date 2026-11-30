@@ -126,6 +126,7 @@ class LaneController(QObject):
             if s.team == my_team and s.champion_key and (lane := lane_of(s.map_xy)):
                 ally_in_lane[lane] = True
         dead = {p.champion_key for p in snap.players if p.team != my_team and p.is_dead}
+        self._miss.set_min_unseen(self._s.miss_unseen_s)
         missing = self._miss.update(clock, sightings, enemy_laners, ally_in_lane, dead)  # always keep it current
         if not self._s.miss_alerts_enabled:
             return
