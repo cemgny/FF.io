@@ -39,7 +39,8 @@ Oyun içi
   - Objektif kareleri: Ejderha ve Böcek → Herald → Baron geri sayımı.
   - TOP · JNG · MID · BOT · SUP noktaları: yeşil = lane'inde, turuncu = MISS, kırmızı = ölü, gri = bilgi yok.
     Altındaki çubuk dalganın nerede olduğunu gösterir (sol = bizim kule). Jungle oynarken
-    altın çerçeveli GANK = o lane gank'e uygun.
+    altın çerçeveli GANK = o lane gank'e uygun. TOP / JNG / MID / BOT noktasının yanında bizim tarafın o roldeki
+    farkı: seviye (+1lv) ve item değeri (+1.2k); yeşil = öndeyiz, kırmızı = gerideyiz.
   - Jungler takibi: düşman jungler sise girince minimapte kırmızı alan + kaç sn önce görüldüğü.
     Belirince kılıç sesi.
   - Lane oynarken: sonraki dalga, push / back önerisi, sıradaki item.

@@ -230,10 +230,11 @@ class FakeDots:
     def __init__(self):
         self.states, self.placed, self.waves, self.ganks = [], [], [], []
 
-    def set_states(self, s, waves=None, gank=frozenset()):
+    def set_states(self, s, waves=None, gank=frozenset(), leads=None):
         self.states.append(s)
         self.waves.append(waves)
         self.ganks.append(gank)
+        self.leads = leads
 
     def place_beside(self, pos, px, client, beside_tiles):
         self.placed.append((pos, px, beside_tiles))
@@ -360,3 +361,15 @@ def test_miss_time_changed_during_a_game_applies_at_once():
         session.on_raw(game(t=300.0 + (t - 100.0)), now=t)
         c.on_sightings(t, [ally])
     assert [a.text for a in alerts] == ["MID MISSING"]
+
+
+
+def test_status_dots_carry_each_roles_lead():
+    from lolhelper.lane.state import LaneLead
+
+    c, dots = make_with_dots()
+    r = game(t=300.0)                                          # I play mid against Zed
+    r["allPlayers"][0].update(level=3, items=[{"itemID": 3071}])
+    feed(c, r, now=100.0)
+    c.tick(100.0)
+    assert dots.leads == {"MID": LaneLead(2.0, 3000)}          # roles without a position on both sides are left out

@@ -253,3 +253,39 @@ def gank_ready(wave: WaveRead | None, statuses: list[str]) -> bool:
     (seen in lane, or dead) with at least one alive. A missing laner may be coming for you: no call."""
     return (wave is not None and wave.pushed_to_us and bool(statuses)
             and all(s in ("ok", "dead") for s in statuses) and "ok" in statuses)
+
+
+@dataclass(frozen=True)
+class LaneLead:
+    levels: float   # our side minus theirs (bot: the duo's average level)
+    gold: int       # value of the items owned, our side minus theirs (the game shows the same on TAB)
+
+
+LEAD_ROLES: dict[str, tuple[str, ...]] = {"TOP": ("TOP",), "JNG": ("JUNGLE",), "MID": ("MIDDLE",),
+                                          "BOT": ("BOTTOM", "UTILITY")}
+
+
+def _role(p) -> str:
+    pos = p.position.upper()
+    if pos in ("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"):
+        return pos
+    return "JUNGLE" if p.has_smite else ""
+
+
+def lane_leads(snap: GameSnapshot, static) -> dict[str, LaneLead]:
+    """Per role, how our player(s) stand against theirs: level and item-gold difference. Roles the game did not
+    assign (and no Smite tells the jungler) are left out."""
+    me = snap.active_player
+    if me is None:
+        return {}
+    out: dict[str, LaneLead] = {}
+    for role, positions in LEAD_ROLES.items():
+        ours = [p for p in snap.players if p.team == me.team and _role(p) in positions]
+        theirs = [p for p in snap.players if p.team and p.team != me.team and _role(p) in positions]
+        if not ours or len(ours) != len(theirs):
+            continue
+        levels = (sum(p.level for p in ours) - sum(p.level for p in theirs)) / len(ours)
+        gold = sum(static.item_cost(i) for p in ours for i in p.item_ids) - \
+            sum(static.item_cost(i) for p in theirs for i in p.item_ids)
+        out[role] = LaneLead(round(levels, 2), int(gold))
+    return out

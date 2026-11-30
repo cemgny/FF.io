@@ -17,8 +17,8 @@ from .geometry import lane_of
 from .hud import LaneView
 from .dots import ROLES as DOT_ROLES
 from .dots import WAVE_ROLES
-from .state import (MissTracker, back_advice, gank_ready, jungler_dot, lane_of_position, my_lane, push_read,
-                    wave_read, wave_timer)
+from .state import (MissTracker, back_advice, gank_ready, jungler_dot, lane_leads, lane_of_position, my_lane,
+                    push_read, wave_read, wave_timer)
 
 OPGG_POSITION = {"TOP": "TOP", "JUNGLE": "JUNGLE", "MIDDLE": "MID", "BOTTOM": "ADC", "UTILITY": "SUPPORT"}
 POSITION_LABEL = {"TOP": "TOP", "MIDDLE": "MID", "BOTTOM": "BOT", "UTILITY": "SUP"}
@@ -149,11 +149,11 @@ class LaneController(QObject):
                 return
             x, y, px, client = self._anchor
             self._dots.place_beside((x, y), px, client, beside_tiles=self._s.objective_tiles_enabled)
-            states, waves, gank = dots
-            self._dots.set_states(states, waves=waves, gank=gank)
+            states, waves, gank, leads = dots
+            self._dots.set_states(states, waves=waves, gank=gank, leads=leads)
 
     def _dot_view(self, now: float):
-        """(one status per enemy role, where each lane's waves meet, lanes worth ganking) or None.
+        """(one status per enemy role, where each lane's waves meet, lanes worth ganking, each role's lead) or None.
 
         Statuses and waves are for every player; gank calls only when I am the jungler."""
         states = self._dot_states(now)
@@ -169,7 +169,8 @@ class LaneController(QObject):
         gank = frozenset(lane for lane, read in reads.items()
                          if i_jungle and gank_ready(read, [status[r] for r in LANE_DOT_ROLES[lane]
                                                           if status[r] != "none" or r == lane]))
-        return states, {lane: (read.pos if read else None) for lane, read in reads.items()}, gank
+        leads = lane_leads(self._session.snapshot, self._static)
+        return states, {lane: (read.pos if read else None) for lane, read in reads.items()}, gank, leads
 
     def _dot_states(self, now: float) -> tuple[tuple[str, str], ...] | None:
         """One status per enemy role, for every player (laners and junglers alike)."""

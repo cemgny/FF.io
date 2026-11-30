@@ -53,6 +53,9 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Dalga çubukları + GANK (yeni):** TOP/MID/BOT noktalarının altında ince çubuk: sol = bizim kule, sağ = onların;
       beyaz çizgi dalgaların buluştuğu yer. Jungler oynarken: düşman dalgası bizim yarıya itilmiş ve o lane'in rakibi
       görünür (ya da ölü) ise sütun altın çerçeve + **GANK** yazar. Rakip MISS ise GANK yanmaz.
+- [ ] **Gank önceliği (yeni):** TOP/JNG/MID/BOT noktasının sağında iki küçük satır: seviye farkı (+1lv) ve item değeri
+      farkı (+1.2k), bizim taraf eksi onlarınki; BOT ikiliyi birlikte sayar. Yeşil öndeyiz, kırmızı gerideyiz, "=" eşit.
+      TAB tablosuyla karşılaştır.
 - [ ] **Jungler takibi:** minimap kalibrasyonu (bir kere): ⚙ → **Calibrate minimap** (ya da Ctrl+Alt+M), kutu
       minimapin üstünde gelir, gerekirse sürükleyerek düzelt, ekrandaki **SAVE**'e bas. Düşman jungler sise girince kırmızı halka
       + "Ns" + büyüyen alan; bir süre sonra "JUNGLER ?". Jungler minimapte **belirince kılıç çekme sesi**

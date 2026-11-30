@@ -2,7 +2,8 @@ import pytest
 
 from lolhelper.config import Settings
 from lolhelper.lane.minions import MinionDot
-from lolhelper.lane.state import (MissTracker, back_advice, gank_ready, jungler_dot, my_lane, push_read, wave_read,
+from lolhelper.lane.state import (LaneLead, MissTracker, back_advice, gank_ready, jungler_dot, lane_leads, my_lane,
+                                  push_read, wave_read,
                                   wave_timer)
 from lolhelper.minimap.detect import Sighting
 from lolhelper.minimap.tracker import JunglerView
@@ -338,3 +339,49 @@ def test_gank_ready_needs_the_wave_on_our_side_and_the_laners_accounted_for(stat
 def test_no_gank_when_the_wave_is_not_on_our_side():
     even = wave_read([mdot(0.48, "ORDER"), mdot(0.52, "CHAOS")], "MID", "ORDER")
     assert gank_ready(even, ["ok"]) is False and gank_ready(None, ["ok"]) is False
+
+
+# ---- gank priority: how each of our laners stands against theirs --------------------------------------
+
+class Costs:
+    def item_cost(self, i):
+        return {3071: 3000, 3044: 1100, 1055: 450, 3006: 1100, 2003: 50}.get(i, 0)
+
+
+def lead_snap(edit):
+    r = raw(600.0)
+    positions = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
+    for i, p in enumerate(r["allPlayers"]):
+        p["position"] = positions[i % 5]
+        p["level"] = 8
+    edit(r["allPlayers"])
+    return parse_snapshot(r)
+
+
+def test_lane_leads_compare_each_role():
+    def edit(players):
+        players[0].update(level=9, items=[{"itemID": 3071}])          # our TOP: a level and 3000 g of items up
+        players[5].update(items=[{"itemID": 1055}, {"itemID": 2003}])  # their TOP: 500 g
+        players[2].update(level=7)                                    # our MID a level down
+        players[3].update(items=[{"itemID": 3006}])                   # our ADC: boots
+        players[9].update(level=10)                                   # their support two levels up
+    leads = lane_leads(lead_snap(edit), Costs())
+    assert leads["TOP"] == LaneLead(1.0, 2500)
+    assert leads["MID"] == LaneLead(-1.0, 0)
+    assert leads["BOT"] == LaneLead(-1.0, 1100)        # the duo: levels averaged, items summed
+    assert leads["JNG"] == LaneLead(0.0, 0)
+
+
+def test_no_lead_where_roles_are_unknown():
+    def edit(players):
+        for p in players:
+            p["position"] = ""
+    assert lane_leads(lead_snap(edit), Costs()) == {}
+
+
+def test_a_jungler_without_a_position_is_found_by_smite():
+    def edit(players):
+        players[1]["position"] = "NONE"
+        players[1]["summonerSpells"] = {"a": {"rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName"}}
+        players[1]["level"] = 10
+    assert lane_leads(lead_snap(edit), Costs())["JNG"] == LaneLead(2.0, 0)

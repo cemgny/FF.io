@@ -84,3 +84,21 @@ def test_wave_bars_only_under_lanes_with_minions(qtbot):
     w = make(qtbot)
     w.set_states(STATES, waves={"TOP": 0.5, "JNG": 0.5, "SUP": 0.5})
     assert w.wave_columns() == [0]       # JNG and SUP never get a bar, a lane without minions neither
+
+
+def test_gank_priority_shows_level_and_item_lead_per_role(qtbot):
+    from lolhelper.lane.state import LaneLead
+
+    w = make(qtbot)
+    w.set_states(STATES, leads={"TOP": LaneLead(1.0, 2500), "MID": LaneLead(-1.0, 40), "BOT": LaneLead(0.5, -600)})
+    assert w.lead_texts == {"TOP": ("+1lv", "+2.5k"), "MID": ("-1lv", "="), "BOT": ("+1lv", "-0.6k")}
+    track = w._track(0)                                      # the wave bar stays under the dot, clear of the text
+    assert track.right() <= w.column_rect(0).left() + w._head_w(0)
+    assert w.column_rect(0).width() > w.column_rect(4).width()          # SUP has no lead of its own
+    assert w.column_rect(0).contains(w.dot_center(0)) and w.column_rect(2).contains(w.dot_center(2))
+    render(w)                                                             # draws without trouble
+
+
+def test_no_lead_text_without_data(qtbot):
+    w = make(qtbot)
+    assert w.lead_texts == {}
