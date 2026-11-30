@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-SUPPORTED_MODES = frozenset({"CLASSIC", "PRACTICETOOL"})
+SUPPORTED_MODES = frozenset({"CLASSIC", "PRACTICETOOL", "SWIFTPLAY"})
 SUMMONERS_RIFT = 11
 
 

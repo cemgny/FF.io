@@ -6,6 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from .config import Settings
+from .modes import SWIFTPLAY, is_swiftplay
 from .snapshot import GameSnapshot
 
 SOUL_KILLS = 4
@@ -25,6 +26,8 @@ class Alert:
 
 def compute_dragon_state(snap: GameSnapshot, s: Settings) -> DragonState | None:
     """Next spawn time, or None when we cannot tell whether a soul was taken (stay silent)."""
+    if is_swiftplay(snap):
+        return _swiftplay_state(snap)
     kills = sorted((e for e in snap.events if e.name == "DragonKill"), key=lambda e: e.time)
     if not kills:
         return DragonState(next_spawn=s.first_dragon_spawn_s, is_elder=False)
@@ -49,6 +52,23 @@ def compute_dragon_state(snap: GameSnapshot, s: Settings) -> DragonState | None:
     if best + unknown >= SOUL_KILLS:
         return None
     return DragonState(next_spawn=last.time + s.dragon_respawn_s, is_elder=False)
+
+
+def _swiftplay_state(snap: GameSnapshot) -> DragonState:
+    """Two elemental dragons, then Elder at 15:00 and 6 minutes after each Elder kill; a dragon still in the pit
+    (or one that would respawn after 15:00) makes way for Elder."""
+    t = SWIFTPLAY
+    kills = sorted((e for e in snap.events if e.name == "DragonKill"), key=lambda e: e.time)
+    elders = [k for k in kills if str(k.data.get("DragonType", "")) == "Elder"]
+    if elders:
+        return DragonState(next_spawn=elders[-1].time + t.elder_respawn_s, is_elder=True)
+    elementals = [k for k in kills if k not in elders]
+    if len(elementals) >= t.elemental_dragons:
+        return DragonState(next_spawn=t.elder_spawn_s, is_elder=True)
+    nxt = elementals[-1].time + t.dragon_respawn_s if elementals else t.first_dragon_s
+    if nxt >= t.elder_spawn_s or snap.game_time >= t.elder_spawn_s:
+        return DragonState(next_spawn=t.elder_spawn_s, is_elder=True)
+    return DragonState(next_spawn=nxt, is_elder=False)
 
 
 class DragonAlerts:

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from .config import Settings
 from .dragon import compute_dragon_state
+from .modes import SWIFTPLAY, is_swiftplay
 from .snapshot import GameSnapshot
 
 GRUBS_PER_CAMP = 3
@@ -54,6 +55,11 @@ def _event_times(snap: GameSnapshot, *needles: str) -> list[float]:
 
 def _second_tile(snap: GameSnapshot, s: Settings) -> ObjectiveState:
     now = snap.game_time
+    if is_swiftplay(snap):   # no Voidgrubs, no Rift Herald: Baron from the start
+        baron_kills = _event_times(snap, "BaronKill")
+        if baron_kills:
+            return _timer("baron", now, baron_kills[-1] + SWIFTPLAY.baron_respawn_s, baron_kills[-1])
+        return _timer("baron", now, SWIFTPLAY.baron_spawn_s, 0.0)
     grub_kills = _event_times(snap, "Horde", "Grub")
     grubs_end = grub_kills[GRUBS_PER_CAMP - 1] if len(grub_kills) >= GRUBS_PER_CAMP else s.grubs_leave_s
     if now < grubs_end:

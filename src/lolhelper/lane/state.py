@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from ..config import Settings
 from ..minimap.detect import Sighting
 from ..minimap.tracker import JunglerView
+from ..modes import SWIFTPLAY, is_swiftplay
 from ..snapshot import GameSnapshot
 from .geometry import lane_of, lane_progress
 from .minions import MinionDot
@@ -51,6 +52,12 @@ def wave_timer(snap: GameSnapshot, lane: str, s: Settings) -> tuple[float, bool]
     """(seconds until the next wave reaches the middle of `lane`, is it a cannon wave)."""
     spawn0 = next((e.time for e in snap.events if e.name == "MinionsSpawning"), FIRST_WAVE_S)
     travel, interval, now = WAVE_TRAVEL_S[lane], s.wave_interval_s, snap.game_time
+    if is_swiftplay(snap):   # every 25 s from 12:00; a cannon in every wave from the third on
+        spawn, n = spawn0, 1
+        while spawn + travel <= now:
+            spawn += SWIFTPLAY.fast_wave_interval_s if spawn >= SWIFTPLAY.fast_waves_from_s else interval
+            n += 1
+        return spawn + travel - now, n >= SWIFTPLAY.cannon_from_wave
     first_arrival = spawn0 + travel
     k = 0 if now < first_arrival else math.floor((now - first_arrival) / interval) + 1
     spawn = spawn0 + k * interval

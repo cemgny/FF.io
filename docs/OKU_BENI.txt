@@ -26,6 +26,9 @@ KURULUM
 
 NELER VAR
 ---------
+Modlar: Normal, Dereceli, Swiftplay ve Practice Tool (Sihirdar Vadisi). ARAM / Arena'da kapalı kalır.
+Swiftplay'de şampiyon seçimi ekranı olmadığı için o panel çıkmaz; oyun içindeki her şey çalışır.
+
 Şampiyon seçimi (istemcinin yanında panel)
   - Karşı lanere göre counter'lar.
   - RUNES / ITEMS: en yüksek winrate'li 3'er seçenek, tıklayıp seç.
