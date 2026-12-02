@@ -38,6 +38,7 @@ QLabel#welltitle {{ color: {theme.css(theme.FAINT)}; font-size: 10px; font-weigh
 QLabel#champ {{ color: white; font-size: 16px; font-weight: 600; }}
 QLabel#meta {{ color: {theme.css(MUTED)}; font-size: 11px; }}
 QLabel#arrow {{ color: {theme.css(theme.FAINT)}; font-size: 14px; }}
+QLabel#teamnote {{ color: {theme.css(theme.WARN)}; font-size: 12px; font-weight: 600; }}
 QLabel#status {{ color: {theme.css(GOOD)}; font-size: 11px; }}
 QLabel#value {{ color: white; font-family: '{theme.NUM_FAMILY}', '{theme.UI_FAMILY}'; font-size: 15px; font-weight: 600; }}
 QFrame#rule {{ background: rgba(255,255,255,24); max-height: 1px; min-height: 1px; border: 0; }}
@@ -102,6 +103,7 @@ def view_icon_urls(view: ChampSelectView, names) -> list[str | None]:
     if view.enemy_laner:
         urls.append(names.champion_icon_url(view.enemy_laner))
     urls += [names.champion_icon_url(c.champion_id) for c in view.counters]
+    urls += [names.champion_icon_url(b.champion_id) for b in getattr(view, "bans", ())]
     b = view.build
     if b is not None:
         urls.append(names.champion_icon_url(b.champion_id))
@@ -227,6 +229,8 @@ class ChampSelectPanel(QWidget):
         self._last: tuple | None = None   # the last show_view arguments, to draw them again at a new size
         self._capture_excluded = False
         self.counter_tiles: list[IconTile] = []
+        self.ban_tiles: list[IconTile] = []
+        self.team_note_labels: list[QLabel] = []
         self.rune_tiles: list[IconTile] = []
         self.spell_tiles: list[IconTile] = []
         self.item_tiles: list[IconTile] = []
@@ -295,6 +299,27 @@ class ChampSelectPanel(QWidget):
 
         def tile(size, url, tooltip="", **kw):
             return IconTile(round(size * f), images.local(url), tooltip, scale=f, **kw)
+
+        # Bans (only while a ban of mine is still to come) and what the team is missing
+        self.ban_tiles, self.team_note_labels = [], []
+        bans = getattr(view, "bans", ())
+        if bans:
+            cl.addWidget(_label("Worth banning", "section"))
+            for ban in bans:
+                bname, vname = names.champion_name(ban.champion_id), names.champion_name(ban.versus_id)
+                self.ban_tiles.append(tile(
+                    38, names.champion_icon_url(ban.champion_id),
+                    f"{bname} — wins {pct(ban.win_rate)} against your {vname} ({games(ban.games)} games)",
+                    caption=pct(ban.win_rate), caption_color=theme.BAD, fallback=bname))
+            cl.addLayout(row(*self.ban_tiles, None, spacing=8))
+            cl.addWidget(_rule())
+        for note in getattr(view, "team_notes", ()):
+            lbl = _label(note, "teamnote")
+            lbl.setWordWrap(True)
+            self.team_note_labels.append(lbl)
+            cl.addWidget(lbl)
+        if self.team_note_labels:
+            cl.addWidget(_rule())
 
         # Counters
         cl.addWidget(_label("Best picks against your lane", "section"))

@@ -102,6 +102,22 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       sürükle** ile büyüt/küçült. Bak: görüntü akıcı mı (~20 kare/sn), gecikme var mı, jungler çemberi ve sarı **?**
       kopyada da görünüyor mu, alt-tab'de kayboluyor mu, FPS etkisi. Tıklamalar aynadan oyuna geçer (ayna yalnızca
       gösterir, üstüne tıklayıp kamera oynatılamaz).
+- [ ] **Objektif fırsatı çağrıları (yeni, v0.2.0):** rakipten en az 2 kişi fazla ölüyken ve objektif ayaktayken (ya da
+      onlar dönmeden çıkacaksa) ortada sesli uyarı: **5v3 · 24s · TAKE BARON** (süre = ilk rakibin dönmesine kalan).
+      Baron/Elder için en az 20 sn, diğerleri için 10 sn pencere gerekir. Rakip jungler haritanın öbür tarafında
+      yeni görülmüşse ya da ölüyse: **DRAGON FREE · JUNGLER TOP** / **DRAGON IN 22s · JUNGLER TOP** /
+      **BARON FREE · JUNGLER DEAD 20s**. Aynı çağrı 60 sn içinde tekrarlanmaz; sen ölüyken çıkmaz.
+      Bak: doğru anda mı geliyor, fazla mı sık? Tepsi / ⚙ → **Objective calls**.
+- [ ] **Güç sıçraması uyarıları (yeni, v0.2.0):** rakip 6 / 11 / 16 olduğunda **ZED HIT 6**; ilk üç büyük itemini
+      (2000+ altın) tamamladığında **DRAVEN: BLOODTHIRSTER**. Sessiz, sırayla tek tek (~3 sn arayla). Oyunun ortasında
+      uygulamayı açarsan eskileri saymaz. Bak: fazla kalabalık mı (5 rakip × 3 seviye + 3 item)? Tepsi / ⚙ → **Power spikes**.
+- [ ] **Şampiyon seçimi — ban önerisi (yeni, v0.2.0):** ban sıran gelmeden / gelirken panelin üstünde **Worth banning**:
+      en çok oynadığın (ustalık listesi, o role uygun) şampiyonlara karşı en çok kazanan 3 şampiyon, altında onların
+      kazanma oranı; fare üstüne gelince "wins 54% against your Lee Sin". Üzerine geldiğin (hover) şampiyon iki kat sayılır.
+      Banını yapınca bölüm kalkar. Bansız modlarda (Swiftplay/blind) hiç çıkmaz.
+- [ ] **Şampiyon seçimi — takım notu (yeni, v0.2.0):** takımdan en az 3 seçim belliyken turuncu satır:
+      "Team is all physical damage…", "Team is all magic damage…", "No front line: a tank would help".
+      CC hakkında bir şey söylemez (güvenilir veri yok). Notlar mantıklı mı?
 - [ ] FPS: özellikler açık/kapalıyken karşılaştır (Ctrl+F oyun içi FPS göstergesi).
 
 ## Kayıt (isteğe bağlı, sonraki iyileştirmeler için çok faydalı)

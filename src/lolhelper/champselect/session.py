@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .stats import POSITIONS, Build, Counter
+from .team import Ban, ban_suggestions, team_notes
 
 ENEMY_LANER_MIN_ROLE_RATE = 0.2
 DEFAULT_POSITION = "MID"
@@ -18,6 +19,8 @@ class ChampSelectState:
     summoner_id: int
     enemy_champions: tuple[int, ...]
     unavailable: tuple[int, ...] = ()  # banned or already locked by someone else
+    ally_champions: tuple[int, ...] = ()   # teammates' picks (or what they are hovering)
+    banning: bool = False                  # a ban of mine is still to come
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,8 @@ class ChampSelectView:
     enemy_laner: int | None
     counters: tuple[Counter, ...]
     build: Build | None
+    team_notes: tuple[str, ...] = ()     # what the team is missing ("No magic damage")
+    bans: tuple[Ban, ...] = ()            # worth banning for the champions this player plays
 
 
 def parse_session(raw: dict | None) -> ChampSelectState | None:
@@ -44,6 +49,12 @@ def parse_session(raw: dict | None) -> ChampSelectState | None:
                 if isinstance(action, dict) and action.get("type") == "ban" and action.get("completed"):
                     taken.add(int(action.get("championId") or 0))
         taken.discard(0)
+        allies = tuple(c for p in raw.get("myTeam") or [] if p is not me
+                       and (c := int(p.get("championId") or 0) or int(p.get("championPickIntent") or 0)) > 0)
+        my_cell = raw.get("localPlayerCellId")
+        banning = any(isinstance(a, dict) and a.get("type") == "ban" and a.get("actorCellId") == my_cell
+                      and not a.get("completed")
+                      for turn in raw.get("actions") or [] if isinstance(turn, list) for a in turn)
         return ChampSelectState(
             my_champion=champion,
             my_position=str(me.get("assignedPosition") or ""),
@@ -51,12 +62,16 @@ def parse_session(raw: dict | None) -> ChampSelectState | None:
             summoner_id=int(me.get("summonerId") or 0),
             enemy_champions=enemies,
             unavailable=tuple(sorted(taken)),
+            ally_champions=allies,
+            banning=banning,
         )
     except (KeyError, TypeError, ValueError, StopIteration):
         return None
 
 
-def build_view(state: ChampSelectState, stats) -> ChampSelectView:
+def build_view(state: ChampSelectState, stats, profile=None, pool: tuple[int, ...] = ()) -> ChampSelectView:
+    """`profile` is StaticData.champion_profile (for the team notes); `pool` the champions this player plays most
+    (for the ban suggestions)."""
     position = POSITIONS.get(state.my_position.lower(), "")
     if not position:
         position = (stats.main_position(state.my_champion) if state.my_champion else None) or DEFAULT_POSITION
@@ -70,4 +85,6 @@ def build_view(state: ChampSelectState, stats) -> ChampSelectView:
         pool = stats.counters_against(enemy_laner, position, limit=15)
         counters = tuple(c for c in pool if c.champion_id not in state.unavailable)[:5]
     build = stats.build(state.my_champion, position) if state.my_champion else None
-    return ChampSelectView(position, enemy_laner, counters, build)
+    notes = team_notes((*state.ally_champions, *([state.my_champion] if state.my_champion else [])), profile)
+    bans = ban_suggestions(state, position, stats, pool) if state.banning else ()
+    return ChampSelectView(position, enemy_laner, counters, build, notes, bans)

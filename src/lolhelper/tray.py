@@ -64,6 +64,10 @@ class LolTray(QSystemTrayIcon):
         self.objectives_action = QAction("Objective timers", menu, checkable=True)
         self.lane_action = QAction("Lane indicators", menu, checkable=True)
         self.lane_action.toggled.connect(self._lane_toggled)
+        self.objective_calls_action = QAction("Objective calls", menu, checkable=True)
+        self.objective_calls_action.toggled.connect(lambda on: self._set("objective_calls_enabled", on))
+        self.spikes_action = QAction("Power spikes", menu, checkable=True)
+        self.spikes_action.toggled.connect(lambda on: self._set("power_spike_alerts_enabled", on))
         self.jungle_action = QAction("Jungle calls", menu, checkable=True)
         self.jungle_action.toggled.connect(self._jungle_toggled)
         self.miss_action = QAction("Miss alerts", menu, checkable=True)
@@ -135,7 +139,8 @@ class LolTray(QSystemTrayIcon):
     def sections(self) -> list[tuple[str, list]]:
         """The on/off switches grouped by what they are about: the tray menu and the in-game panel share this."""
         return [
-            ("Alerts", [self.dragon_action, self.miss_action, self.jungler_sound_action, self.sound_action]),
+            ("Alerts", [self.dragon_action, self.objective_calls_action, self.spikes_action, self.miss_action,
+                        self.jungler_sound_action, self.sound_action]),
             ("On screen", [self.objectives_action, self.dots_action, self.lane_action, self.jungle_action,
                            self.build_action, self.jungler_action, self.mirror_action]),
             ("League client", [self.champ_action, self.postgame_action]),
@@ -170,6 +175,8 @@ class LolTray(QSystemTrayIcon):
             (self.objectives_action, self._settings.objective_tiles_enabled),
             (self.lane_action, self._settings.lane_hud_enabled),
             (self.jungle_action, self._settings.jungle_calls_enabled),
+            (self.objective_calls_action, self._settings.objective_calls_enabled),
+            (self.spikes_action, self._settings.power_spike_alerts_enabled),
             (self.miss_action, self._settings.miss_alerts_enabled),
             (self.dots_action, self._settings.lane_dots_enabled),
             (self.jungler_sound_action, self._settings.jungler_sound_enabled),
@@ -218,6 +225,10 @@ class LolTray(QSystemTrayIcon):
 
     def _jungler_sound_toggled(self, checked: bool) -> None:
         self._settings.jungler_sound_enabled = checked
+        self._on_change()
+
+    def _set(self, field: str, checked: bool) -> None:
+        setattr(self._settings, field, checked)
         self._on_change()
 
     def _mirror_toggled(self, checked: bool) -> None:

@@ -23,6 +23,8 @@ def start_thread(fn: Callable[[], None]) -> None:
 
 
 BUILD_RETRY_S = 10.0
+MASTERY = "/lol-champion-mastery/v1/local-player/champion-mastery"
+POOL_SCAN = 15   # look this deep into the mastery list for champions of the assigned role
 
 
 class ChampSelectController(QObject):
@@ -57,6 +59,7 @@ class ChampSelectController(QObject):
         self._latest: ChampSelectState | None = None
         self._computing = False
         self._reload_static = True
+        self._mastery: tuple[int, ...] | None = None   # most-played champions, for the ban suggestions
         self._retry_at: float | None = None   # a picked champion came back without a build: ask again then
         self._phase = "None"
         self._client_front = True
@@ -96,7 +99,9 @@ class ChampSelectController(QObject):
             with self._job_lock:
                 state = self._latest
             try:
-                view = build_view(state, self._stats_for_patch())
+                stats = self._stats_for_patch()
+                view = build_view(state, stats, getattr(self._static, "champion_profile", None),
+                                  self._pool() if state.banning else ())
             except Exception:  # noqa: BLE001 - bad data must not kill the panel
                 log.exception("champion select view failed")
                 with self._job_lock:
@@ -116,6 +121,15 @@ class ChampSelectController(QObject):
                 self._computing = False
             self._view_ready.emit((state, view))
             return
+
+    def _pool(self) -> tuple[int, ...]:
+        """The champions this player has played most (client mastery list), read once per session of the app."""
+        if self._mastery is None:
+            status, data = self._lcu.get(MASTERY)
+            if status == 200 and isinstance(data, list):
+                rows = sorted((r for r in data if isinstance(r, dict)), key=lambda r: -int(r.get("championPoints") or 0))
+                self._mastery = tuple(int(r["championId"]) for r in rows[:POOL_SCAN] if r.get("championId"))
+        return self._mastery or ()
 
     def _on_view_failed(self, state) -> None:
         if state == self._state:

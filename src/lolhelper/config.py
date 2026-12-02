@@ -53,6 +53,8 @@ class Settings:
     baron_spawn_s: float = 1200.0
     baron_respawn_s: float = 360.0
     lane_hud_enabled: bool = True
+    objective_calls_enabled: bool = True    # "5v3 · 24s · TAKE BARON", "DRAGON FREE · JUNGLER TOP"
+    power_spike_alerts_enabled: bool = True # "ZED HIT 6", "DRAVEN: BLOODTHIRSTER"
     jungle_calls_enabled: bool = True   # for the jungler: where the enemy jungler is and what that leaves open
     miss_alerts_enabled: bool = True
     lane_dots_enabled: bool = True

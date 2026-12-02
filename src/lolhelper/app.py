@@ -50,6 +50,7 @@ from .quick_settings import Gear, QuickSettings, SettingsPanel, Stepper
 from .lane.dots import LaneDots
 from .lane.hud import LaneHud
 from .build.controller import BuildController
+from .calls import ObjectiveCalls, PowerSpikes
 from .build.panel import BuildPanel
 from .overlay import AlertOverlay, set_capture_hidden
 from .session import GameSession
@@ -345,6 +346,9 @@ def main(argv: list[str] | None = None) -> int:
         builds.tick(session, client, now, front)
         in_game = client is not None and front and session.state == "active"
         mirror.tick(in_game, client, minimap_overlay.current_view, marks)
+        clock = session.game_clock(now)
+        objective_calls.tick(session, now, front, minimap.jungler_view(clock) if clock is not None else None)
+        power_spikes.tick(session, now, front)
         if row is not None:
             quick.place(row[:2], row[2], client)
         quick.set_active(in_game)
@@ -399,6 +403,11 @@ def main(argv: list[str] | None = None) -> int:
         play_sound=lambda alert: sound.play(alert, settings.sound_enabled, settings.sound_volume),
         dots=lane_dots,
     )
+
+    objective_calls = ObjectiveCalls(
+        settings, lambda alert: overlay.show_alert(alert, settings.alert_duration_ms),
+        lambda alert: sound.play(alert, settings.sound_enabled, settings.sound_volume))
+    power_spikes = PowerSpikes(settings, static, lambda alert: overlay.show_alert(alert, settings.alert_duration_ms))
 
     # Shift + left-drag moves the overlays in game (the game keeps plain clicks, so this reads the OS state)
     def drag_client():
