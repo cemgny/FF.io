@@ -57,6 +57,8 @@ class LolTray(QSystemTrayIcon):
         self.cursor_action = QAction("Cursor lock", menu, checkable=True)
         self.dragon_action = QAction("Dragon alerts", menu, checkable=True)
         self.jungler_action = QAction("Jungler tracking", menu, checkable=True)
+        self.mirror_action = QAction("Minimap mirror", menu, checkable=True)
+        self.mirror_action.toggled.connect(self._mirror_toggled)
         self.champ_action = QAction("Champion select", menu, checkable=True)
         self.sound_action = QAction("Sound", menu, checkable=True)
         self.objectives_action = QAction("Objective timers", menu, checkable=True)
@@ -135,7 +137,7 @@ class LolTray(QSystemTrayIcon):
         return [
             ("Alerts", [self.dragon_action, self.miss_action, self.jungler_sound_action, self.sound_action]),
             ("On screen", [self.objectives_action, self.dots_action, self.lane_action, self.jungle_action,
-                           self.build_action, self.jungler_action]),
+                           self.build_action, self.jungler_action, self.mirror_action]),
             ("League client", [self.champ_action, self.postgame_action]),
             ("System", [self.cursor_action, self.capture_action]),
         ]
@@ -162,6 +164,7 @@ class LolTray(QSystemTrayIcon):
             (self.cursor_action, self._cursor_lock.enabled),
             (self.dragon_action, self._settings.dragon_alerts_enabled),
             (self.jungler_action, self._settings.minimap_tracking_enabled),
+            (self.mirror_action, self._settings.minimap_mirror_enabled),
             (self.champ_action, self._settings.champ_select_enabled),
             (self.sound_action, self._settings.sound_enabled),
             (self.objectives_action, self._settings.objective_tiles_enabled),
@@ -215,6 +218,10 @@ class LolTray(QSystemTrayIcon):
 
     def _jungler_sound_toggled(self, checked: bool) -> None:
         self._settings.jungler_sound_enabled = checked
+        self._on_change()
+
+    def _mirror_toggled(self, checked: bool) -> None:
+        self._settings.minimap_mirror_enabled = checked
         self._on_change()
 
     def _jungle_toggled(self, checked: bool) -> None:

@@ -18,6 +18,31 @@ TEXT_DEAD = "JUNGLER DEAD"
 MISS_MARK = QColor(255, 214, 64)   # the yellow of the game's own "enemy missing" ping
 
 
+def paint_marks(painter: QPainter, g: MinimapGeometry, v: JunglerView | None, marks, width: float) -> None:
+    """Our marks in minimap pixels: a "?" where a missing laner was last seen, and the jungler's spot and reach."""
+    r_icon = g.icon_radius
+    for mx, my in marks:
+        cx, cy = g.map_to_px(mx, my)
+        size = max(12, r_icon * 2.2)
+        draw_outlined_text(painter, "?", int(size), cx, cy - size * 0.62, fill=MISS_MARK, outline_px=2)
+    if v is None or v.status in ("never", "visible"):
+        return
+    if v.status in ("unknown", "dead"):
+        text = TEXT_UNKNOWN if v.status == "unknown" else TEXT_DEAD
+        draw_outlined_text(painter, text, r_icon, width / 2, 4, fill=MARKER, outline_px=2)
+    elif v.status == "seen" and v.pos is not None:
+        cx, cy = g.map_to_px(*v.pos)
+        reach_px = g.units_to_px(v.reach)
+        painter.setPen(QPen(REACH_EDGE, 2))
+        painter.setBrush(QBrush(REACH_FILL))
+        painter.drawEllipse(QPointF(cx, cy), reach_px, reach_px)
+        painter.setBrush(QBrush())
+        painter.setPen(QPen(MARKER, 3))
+        painter.drawEllipse(QPointF(cx, cy), r_icon, r_icon)
+        draw_outlined_text(painter, f"{int(v.seconds_ago)}s", r_icon, cx, cy - r_icon * 2.2,
+                           fill=MARKER, outline_px=2)
+
+
 class MinimapOverlay(OverlayWindow):
     CAPTURE_ALWAYS_HIDDEN = True   # drawn on the minimap the tracker captures: it would track its own marks
 
@@ -58,30 +83,9 @@ class MinimapOverlay(OverlayWindow):
             self.update()
 
     def paintEvent(self, event):
-        g, v = self._geom, self._view
-        if g is None:
+        if self._geom is None:
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r_icon = g.icon_radius
-        for mx, my in self._marks:
-            cx, cy = g.map_to_px(mx, my)
-            size = max(12, r_icon * 2.2)
-            draw_outlined_text(painter, "?", int(size), cx, cy - size * 0.62, fill=MISS_MARK, outline_px=2)
-        if v is None or v.status in ("never", "visible"):
-            pass
-        elif v.status in ("unknown", "dead"):
-            text = TEXT_UNKNOWN if v.status == "unknown" else TEXT_DEAD
-            draw_outlined_text(painter, text, r_icon, self.width() / 2, 4, fill=MARKER, outline_px=2)
-        elif v.status == "seen" and v.pos is not None:
-            cx, cy = g.map_to_px(*v.pos)
-            reach_px = g.units_to_px(v.reach)
-            painter.setPen(QPen(REACH_EDGE, 2))
-            painter.setBrush(QBrush(REACH_FILL))
-            painter.drawEllipse(QPointF(cx, cy), reach_px, reach_px)
-            painter.setBrush(QBrush())
-            painter.setPen(QPen(MARKER, 3))
-            painter.drawEllipse(QPointF(cx, cy), r_icon, r_icon)
-            draw_outlined_text(painter, f"{int(v.seconds_ago)}s", r_icon, cx, cy - r_icon * 2.2,
-                               fill=MARKER, outline_px=2)
+        paint_marks(painter, self._geom, self._view, self._marks, self.width())
         painter.end()

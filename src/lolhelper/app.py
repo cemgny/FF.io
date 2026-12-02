@@ -36,6 +36,7 @@ from .liveclient import LiveClientSource, ReplaySource, SnapshotSource
 from .minimap.calibrate import CalibrationWindow
 from .minimap.controller import MinimapController
 from .minimap.icons import IconStore
+from .minimap.mirror import MinimapMirror, MirrorController, MirrorGrabber
 from .minimap.overlay import MinimapOverlay
 from .minimap.tracker import JunglerTracker
 from .minimap.worker import VisionWorker
@@ -185,6 +186,9 @@ def main(argv: list[str] | None = None) -> int:
 
     vision = VisionWorker(fps=settings.vision_fps)
     minimap_overlay = MinimapOverlay()
+    mirror_window, mirror_grabber = MinimapMirror(), MirrorGrabber()
+    mirror_grabber.frame.connect(mirror_window.set_frame)
+    mirror = MirrorController(settings, mirror_window, mirror_grabber)
     minimap = MinimapController(
         settings,
         IconStore(settings_path().parent / "cache" / "icons"),
@@ -274,9 +278,11 @@ def main(argv: list[str] | None = None) -> int:
             drag_timer.stop,
             poller.stop,
             vision.stop,
+            mirror_grabber.stop,
             lcu_worker.stop,
             lambda: poller.wait(2000),
             lambda: vision.wait(2000),
+            lambda: mirror_grabber.wait(2000),
             lambda: lcu_worker.wait(3000),
             hotkeys.unregister_all,
             persist,
@@ -334,9 +340,11 @@ def main(argv: list[str] | None = None) -> int:
         anchor = (*row, client) if row else None
         lane.on_raw(session, now, lol_in_front=front, anchor=anchor)
         lane.tick(now)
-        minimap_overlay.set_marks(lane.miss_marks(now))
+        marks = lane.miss_marks(now)
+        minimap_overlay.set_marks(marks)
         builds.tick(session, client, now, front)
         in_game = client is not None and front and session.state == "active"
+        mirror.tick(in_game, client, minimap_overlay.current_view, marks)
         if row is not None:
             quick.place(row[:2], row[2], client)
         quick.set_active(in_game)
@@ -399,7 +407,8 @@ def main(argv: list[str] | None = None) -> int:
     gear, settings_panel = Gear(), SettingsPanel()   # in-game settings, left of the objective tiles
     shift_drag = ShiftDrag(
         [tiles_group_target(settings, tiles_window, [lane_dots, lane_hud, gear], drag_client, persist),
-         panel_target(settings, build_panel, drag_client, persist)],
+         panel_target(settings, build_panel, drag_client, persist),
+         panel_target(settings, mirror_window, drag_client, persist, "minimap_mirror_bp", "minimap mirror")],
         winutil.drag_input,
     )
 
@@ -415,6 +424,7 @@ def main(argv: list[str] | None = None) -> int:
         [scale_target("lane HUD", [lane_hud], settings, "lane_hud_scale", persist, tick_objectives),
          scale_target("objective tiles", [tiles_window, lane_dots, gear], settings, "tiles_scale", persist, tick_objectives),
          scale_target("build panel", [build_panel], settings, "build_panel_scale", persist, tick_objectives),
+         scale_target("minimap mirror", [mirror_window], settings, "minimap_mirror_scale", persist, tick_objectives),
          scale_target("champion select", [champ_panel], settings, "champ_panel_scale", persist, size_client_panels),
          scale_target("post-game", [postgame_panel], settings, "postgame_panel_scale", persist, size_client_panels)],
         winutil.resize_input,
@@ -432,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
     hints = Hints(settings, HintBubble(), {
         "champ": hint_anchor(champ_panel), "tiles": hint_anchor(tiles_window), "dots": hint_anchor(lane_dots),
         "lane": hint_anchor(lane_hud), "build": hint_anchor(build_panel), "gear": hint_anchor(gear),
-        "postgame": hint_anchor(postgame_panel),
+        "postgame": hint_anchor(postgame_panel), "mirror": hint_anchor(mirror_window),
     }, hint_screen, persist)
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
@@ -519,6 +529,7 @@ def main(argv: list[str] | None = None) -> int:
 
     poller.start()
     vision.start()
+    mirror_grabber.start()
     lcu_worker.start()
     log.info("%s running (%s)", APP_NAME, f"replay: {args.replay}" if args.replay else "live")
     return app.exec()

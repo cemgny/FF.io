@@ -100,7 +100,8 @@ def tiles_group_target(settings, tiles, followers: list, client_fn: Callable[[],
     return DragTarget("objective tiles", areas, origin, move_to, drop)
 
 
-def panel_target(settings, panel, client_fn: Callable[[], Rect], persist: Callable[[], None]) -> DragTarget:
+def panel_target(settings, panel, client_fn: Callable[[], Rect], persist: Callable[[], None],
+                 field: str = "build_panel_bp", name: str = "build panel") -> DragTarget:
     state: dict = {"client": None}
 
     def origin() -> tuple[int, int]:
@@ -111,13 +112,13 @@ def panel_target(settings, panel, client_fn: Callable[[], Rect], persist: Callab
         cl, ct, cr, cb = client = state["client"]
         x, y = clamp_into(client, x, y, panel.width(), panel.height())
         panel.move(x, y)
-        settings.build_panel_bp = [round((x - cl) * 10000 / (cr - cl)), round((y - ct) * 10000 / (cb - ct))]
+        setattr(settings, field, [round((x - cl) * 10000 / (cr - cl)), round((y - ct) * 10000 / (cb - ct))])
 
     def drop(x: int, y: int) -> None:
         move_to(x, y)
         persist()
 
-    return DragTarget("build panel", lambda: visible_rect(panel), origin, move_to, drop)
+    return DragTarget(name, lambda: visible_rect(panel), origin, move_to, drop)
 
 
 # ---- Shift + right-drag: size ------------------------------------------------------------------------------

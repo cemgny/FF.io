@@ -63,6 +63,9 @@ class Settings:
     build_panel_scale: int = 100
     champ_panel_scale: int = 150
     postgame_panel_scale: int = 150
+    minimap_mirror_enabled: bool = False   # a live copy of the minimap, placed and sized like any element
+    minimap_mirror_bp: list[int] = field(default_factory=list)   # top-left in 1/10000 of the client
+    minimap_mirror_scale: int = 100        # percent of the real minimap's size
     hints_seen: int = 0               # one bit per intro hint that was already shown (0 shows them all again)
     hide_from_capture: bool = False
     postgame_report_enabled: bool = True   # summary panel + saved page after each game   # True: screen shares / screenshots skip the overlays (the minimap marks always)
@@ -77,7 +80,8 @@ class Settings:
 
 OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP = 60, 200, 10
 ELEMENT_SCALE_MIN, ELEMENT_SCALE_MAX, ELEMENT_SCALE_STEP = 50, 300, 10
-ELEMENT_SCALES = ("tiles_scale", "lane_hud_scale", "build_panel_scale", "champ_panel_scale", "postgame_panel_scale")
+ELEMENT_SCALES = ("tiles_scale", "lane_hud_scale", "build_panel_scale", "champ_panel_scale", "postgame_panel_scale",
+                  "minimap_mirror_scale")
 MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP = 3, 30, 1   # seconds unseen before a MISS call
 
 # Largest sensible value per numeric field.
@@ -89,6 +93,7 @@ _MAXIMUMS: dict[str, float] = {
     "objective_tiles_pos": 20000,
     "objective_tile_px": 128,
     "build_panel_bp": 10000,
+    "minimap_mirror_bp": 10000,
     "overlay_scale": OVERLAY_SCALE_MAX,
     "miss_unseen_s": MISS_UNSEEN_MAX,
     "dragon_countdown_from": 60,
@@ -120,6 +125,7 @@ _MINIMUMS: dict[str, float] = {
     "wave_interval_s": 5,
     "recall_s": 1,
     "build_panel_bp": 0,
+    "minimap_mirror_bp": 0,
     "overlay_scale": OVERLAY_SCALE_MIN,
     "vision_fps": 3,   # below ~2 frames/s the jungler tracker cannot confirm a sighting
     "jungler_speed": 100,

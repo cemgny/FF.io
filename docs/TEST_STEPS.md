@@ -97,6 +97,11 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Minimap'te MISS işareti (yeni, v0.2.0):** MISS çağrısı gelen rakibin **son görüldüğü yerde** minimap üzerinde sarı
       **?** (yalnızca sende görünür, oyuna ping gitmez). Rakip yeniden görününce / ölünce / 45 sn sonra kalkmalı.
       Yer doğru mu? Tepsi → MISS alerts kapalıyken işaret de yok.
+- [ ] **Minimap aynası (yeni, v0.2.0):** Tepsi / ⚙ → **Minimap mirror** aç (varsayılan kapalı; minimap kalibre edilmiş
+      olmalı, Ctrl+Alt+M). Oyunda minimap'in canlı kopyası çıkar. **Shift + sol sürükle** ile taşı, **Shift + sağ tık
+      sürükle** ile büyüt/küçült. Bak: görüntü akıcı mı (~20 kare/sn), gecikme var mı, jungler çemberi ve sarı **?**
+      kopyada da görünüyor mu, alt-tab'de kayboluyor mu, FPS etkisi. Tıklamalar aynadan oyuna geçer (ayna yalnızca
+      gösterir, üstüne tıklayıp kamera oynatılamaz).
 - [ ] FPS: özellikler açık/kapalıyken karşılaştır (Ctrl+F oyun içi FPS göstergesi).
 
 ## Kayıt (isteğe bağlı, sonraki iyileştirmeler için çok faydalı)

@@ -53,6 +53,9 @@ HINTS = (
     Hint("postgame", 6, "After each game",
          "What went well and what to work on, for you and your team. The full report opens in the browser and is "
          "kept in the reports folder."),
+    Hint("mirror", 7, "Minimap mirror",
+         "A live copy of the minimap with the jungler marks on it. It only shows the map: clicks go through to the "
+         "game. " + RESIZE_TIP),
 )
 
 
