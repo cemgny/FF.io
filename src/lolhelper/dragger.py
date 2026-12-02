@@ -1,4 +1,4 @@
-"""Shift + left-drag moves our overlays, right in game.
+"""Shift + left-drag moves our overlays, right in game; Shift + right-drag sideways resizes them, step by step.
 
 While the game is the foreground window it can keep the mouse clicks to itself, so our windows may never see a
 click. Instead of waiting for one, this polls the global Shift / left-button state and the cursor position
@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from .config import ELEMENT_SCALE_MAX, ELEMENT_SCALE_MIN, ELEMENT_SCALE_STEP
 from .objective_tiles import clamp_into, pos_from_point, row_origin
 
 Rect = tuple[int, int, int, int]
@@ -117,3 +118,70 @@ def panel_target(settings, panel, client_fn: Callable[[], Rect], persist: Callab
         persist()
 
     return DragTarget("build panel", lambda: visible_rect(panel), origin, move_to, drop)
+
+
+# ---- Shift + right-drag: size ------------------------------------------------------------------------------
+RESIZE_STEP_PX = 24   # cursor travel per step: right grows, left shrinks
+
+
+@dataclass
+class ResizeTarget:
+    name: str
+    areas: Callable[[], list[Rect]]      # screen rects that start a resize (hidden windows give none)
+    get: Callable[[], int]               # current size in percent
+    set: Callable[[int], None]           # a step was crossed: apply the new size
+    drop: Callable[[], None]             # button released: keep it
+
+
+class ShiftResize:
+    """Hold Shift, press the right button on an element and pull sideways: every RESIZE_STEP_PX is one size step."""
+
+    def __init__(self, targets: list[ResizeTarget], read_input: Callable[[], tuple[bool, bool, tuple[int, int]]],
+                 step: int = ELEMENT_SCALE_STEP, lo: int = ELEMENT_SCALE_MIN, hi: int = ELEMENT_SCALE_MAX):
+        self._targets = targets
+        self._read = read_input
+        self._step, self._lo, self._hi = step, lo, hi
+        self._was_down = False
+        self._active: ResizeTarget | None = None
+        self._x0 = 0
+        self._start = 100
+        self._value = 100
+
+    @property
+    def resizing(self) -> bool:
+        return self._active is not None
+
+    def tick(self) -> None:
+        shift, down, (cx, cy) = self._read()
+        pressed = down and not self._was_down
+        self._was_down = down
+        if self._active is None:
+            if pressed and shift:
+                for target in self._targets:
+                    if any(l <= cx < r and t <= cy < b for l, t, r, b in target.areas()):
+                        self._active, self._x0 = target, cx
+                        self._start = self._value = int(target.get())
+                        break
+            return
+        if not down:
+            target, self._active = self._active, None
+            target.drop()
+            return
+        steps = int((cx - self._x0) / RESIZE_STEP_PX)   # toward zero: a small wobble changes nothing
+        value = max(self._lo, min(self._hi, self._start + steps * self._step))
+        if value != self._value:
+            self._value = value
+            self._active.set(value)
+
+
+def scale_target(name: str, widgets: list, settings, field: str, persist: Callable[[], None],
+                 apply: Callable[[], None] | None = None) -> ResizeTarget:
+    """Resizing any of `widgets` changes the setting `field` (percent); `apply` redraws at the new size."""
+
+    def set_value(value: int) -> None:
+        setattr(settings, field, value)
+        if apply is not None:
+            apply()
+
+    return ResizeTarget(name, lambda: [r for w in widgets for r in visible_rect(w)],
+                        lambda: getattr(settings, field), set_value, persist)

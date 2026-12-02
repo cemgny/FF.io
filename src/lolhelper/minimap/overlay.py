@@ -1,4 +1,5 @@
-"""Draws the enemy jungler's last-seen spot and reach on top of the real minimap."""
+"""Draws the enemy jungler's last-seen spot and reach, and a "?" where a missing laner was last seen, on top of
+the real minimap. Nothing is sent to the game: these are our own marks, visible only to this player."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ REACH_EDGE = QColor(230, 40, 40, 200)
 MARKER = QColor(255, 60, 60, 255)
 TEXT_UNKNOWN = "JUNGLER ?"
 TEXT_DEAD = "JUNGLER DEAD"
+MISS_MARK = QColor(255, 214, 64)   # the yellow of the game's own "enemy missing" ping
 
 
 class MinimapOverlay(OverlayWindow):
@@ -23,6 +25,7 @@ class MinimapOverlay(OverlayWindow):
         super().__init__()
         self._geom: MinimapGeometry | None = None
         self._view: JunglerView | None = None
+        self._marks: tuple[tuple[float, float], ...] = ()
 
     @property
     def current_view(self) -> JunglerView | None:
@@ -43,14 +46,31 @@ class MinimapOverlay(OverlayWindow):
             self._view = view
             self.update()
 
+    @property
+    def marks(self) -> tuple[tuple[float, float], ...]:
+        return self._marks
+
+    def set_marks(self, spots) -> None:
+        """Map positions where a missing enemy laner was last seen."""
+        spots = tuple(spots)
+        if spots != self._marks:
+            self._marks = spots
+            self.update()
+
     def paintEvent(self, event):
         g, v = self._geom, self._view
-        if g is None or v is None or v.status in ("never", "visible"):
+        if g is None:
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         r_icon = g.icon_radius
-        if v.status in ("unknown", "dead"):
+        for mx, my in self._marks:
+            cx, cy = g.map_to_px(mx, my)
+            size = max(12, r_icon * 2.2)
+            draw_outlined_text(painter, "?", int(size), cx, cy - size * 0.62, fill=MISS_MARK, outline_px=2)
+        if v is None or v.status in ("never", "visible"):
+            pass
+        elif v.status in ("unknown", "dead"):
             text = TEXT_UNKNOWN if v.status == "unknown" else TEXT_DEAD
             draw_outlined_text(painter, text, r_icon, self.width() / 2, 4, fill=MARKER, outline_px=2)
         elif v.status == "seen" and v.pos is not None:

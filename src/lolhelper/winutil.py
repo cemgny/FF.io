@@ -71,11 +71,14 @@ def find_client_window() -> int | None:
     return int(hwnd)
 
 
-def get_client_rect(hwnd: int) -> Rect:
+def get_client_rect(hwnd: int) -> Rect | None:
+    """The window's client area on screen; None when the window is gone or has no area (minimised)."""
     rc = wintypes.RECT()
-    _user32.GetClientRect(hwnd, ctypes.byref(rc))
     origin = wintypes.POINT(0, 0)
-    _user32.ClientToScreen(hwnd, ctypes.byref(origin))
+    if not _user32.GetClientRect(hwnd, ctypes.byref(rc)) or not _user32.ClientToScreen(hwnd, ctypes.byref(origin)):
+        return None
+    if rc.right <= 0 or rc.bottom <= 0:
+        return None
     return (origin.x, origin.y, origin.x + rc.right, origin.y + rc.bottom)
 
 
@@ -169,6 +172,16 @@ def drag_input() -> tuple[bool, bool, tuple[int, int]]:
     primary = VK_RBUTTON if _user32.GetSystemMetrics(SM_SWAPBUTTON) else VK_LBUTTON  # left-handed mouse setting
     shift = bool(_user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
     down = bool(_user32.GetAsyncKeyState(primary) & 0x8000)
+    pt = wintypes.POINT(0, 0)
+    _user32.GetCursorPos(ctypes.byref(pt))
+    return shift, down, (int(pt.x), int(pt.y))
+
+
+def resize_input() -> tuple[bool, bool, tuple[int, int]]:
+    """(Shift held, secondary mouse button held, cursor position): read-only OS state, like drag_input."""
+    secondary = VK_LBUTTON if _user32.GetSystemMetrics(SM_SWAPBUTTON) else VK_RBUTTON
+    shift = bool(_user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
+    down = bool(_user32.GetAsyncKeyState(secondary) & 0x8000)
     pt = wintypes.POINT(0, 0)
     _user32.GetCursorPos(ctypes.byref(pt))
     return shift, down, (int(pt.x), int(pt.y))

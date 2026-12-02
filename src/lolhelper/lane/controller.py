@@ -15,6 +15,7 @@ from ..minimap.geometry import FOUNTAIN
 from .economy import next_purchase
 from .geometry import lane_of
 from .hud import LaneView
+from .jungle import JungleView, jungle_call
 from .dots import ROLES as DOT_ROLES
 from .dots import WAVE_ROLES
 from .state import (MissTracker, back_advice, gank_ready, jungler_dot, lane_leads, lane_of_position, my_lane,
@@ -29,6 +30,7 @@ MINIONS_FRESH_S = 2.0  # no fresh minion frame (tracking off, game hidden): no p
 PUSH_HOLD_S = 2.5
 ADVICE_FROM_S = 90.0   # no item/back hints before 1:30 (starting items are bought at the start)
 BASE_RADIUS = 3000.0
+ME_POS_FRESH_S = 3.0    # my own icon not matched for longer than this: where I am is unknown
 
 
 def _start_thread(fn) -> None:
@@ -69,6 +71,7 @@ class LaneController(QObject):
         self._push_pending: str | None = None
         self._push_since = 0.0
         self._me_pos: tuple[float, float] | None = None
+        self._me_pos_at = 0.0   # game clock of that sighting
         self._enemy_seen: dict[str, float] = {}
         self._miss = MissTracker(min_unseen_s=self._s.miss_unseen_s)
 
@@ -118,7 +121,7 @@ class LaneController(QObject):
             if s.team != my_team and s.champion_key:
                 self._enemy_seen[s.champion_key] = clock
             elif s.team == my_team and s.champion_key == me.champion_key:
-                self._me_pos = s.map_xy
+                self._me_pos, self._me_pos_at = s.map_xy, clock
         enemy_laners = {p.champion_key: label for p in snap.players
                         if p.team and p.team != my_team and (label := POSITION_LABEL.get(p.position.upper()))}
         ally_in_lane: dict[str, bool] = {}
@@ -127,13 +130,26 @@ class LaneController(QObject):
                 ally_in_lane[lane] = True
         dead = {p.champion_key for p in snap.players if p.team != my_team and p.is_dead}
         self._miss.set_min_unseen(self._s.miss_unseen_s)
-        missing = self._miss.update(clock, sightings, enemy_laners, ally_in_lane, dead)  # always keep it current
+        enemy_team = next((p.team for p in snap.players if p.team and p.team != my_team), None)
+        missing = self._miss.update(clock, sightings, enemy_laners, ally_in_lane, dead, enemy_team)  # always current
         if not self._s.miss_alerts_enabled:
             return
         for label in missing:
             alert = Alert(f"{label} MISSING", "big")
             self._show_alert(alert)
             self._play_sound(alert)
+
+    def miss_marks(self, now: float) -> list[tuple[float, float]]:
+        """Map spots where a missing enemy laner was last seen (for the "?" marks on the minimap)."""
+        session = self._session
+        if not self._s.miss_alerts_enabled or session is None or session.state != "active" or not self._front:
+            return []
+        snap, clock = session.snapshot, session.game_clock(now)
+        me = snap.active_player if snap else None
+        if clock is None or me is None:
+            return []
+        dead = {p.champion_key for p in snap.players if p.team != me.team and p.is_dead}
+        return self._miss.marks(clock, dead)
 
     # ---- output ------------------------------------------------------------------------
     def tick(self, now: float) -> None:
@@ -193,7 +209,7 @@ class LaneController(QObject):
             states.append((role, "none" if p is None else self._miss.status(p.champion_key, clock, p.is_dead)))
         return tuple(states)
 
-    def _view(self, now: float) -> LaneView | None:
+    def _view(self, now: float) -> LaneView | JungleView | None:
         session = self._session
         if not self._s.lane_hud_enabled or session is None or session.state != "active" or not self._front:
             return None
@@ -204,7 +220,7 @@ class LaneController(QObject):
             return None
         lane = my_lane(snap, lambda key: self._main_position)
         if lane is None:
-            return None
+            return self._jungle_view(snap, me, clock)
         now_snap = replace(snap, game_time=clock)
         eta, cannon = wave_timer(now_snap, lane, self._s)
         laners = [p.champion_key for p in snap.players
@@ -214,7 +230,7 @@ class LaneController(QObject):
         jungler = self._jungler_view(clock)
         minions = self._minions if now - self._minions_at <= MINIONS_FRESH_S else []
         push = self._steady_push(push_read(minions, lane, me.team, laner_seen_ago, jungler), now)
-        in_base = self._me_pos is not None and math.hypot(
+        in_base = self._me_pos is not None and clock - self._me_pos_at <= ME_POS_FRESH_S and math.hypot(
             self._me_pos[0] - FOUNTAIN[me.team][0], self._me_pos[1] - FOUNTAIN[me.team][1]) <= BASE_RADIUS
         advice = None
         if not me.is_dead and clock >= ADVICE_FROM_S:
@@ -225,6 +241,16 @@ class LaneController(QObject):
             if advice is not None and advice[0] == "BACK" and in_base:
                 advice = None  # already home
         return LaneView(lane, eta, cannon, push, advice)
+
+    def _jungle_view(self, snap, me, clock: float) -> JungleView | None:
+        """The jungler's call (see lane/jungle.py); nothing for other roles or while I am dead."""
+        i_jungle = me.has_smite or me.position.upper() == "JUNGLE" or self._main_position == "JUNGLE"
+        if not i_jungle or not self._s.jungle_calls_enabled or me.is_dead:
+            return None
+        jv = self._jungler_view(clock)
+        key = getattr(jv, "champion_key", "")
+        them = next((p for p in snap.players if p.team and p.team != me.team and p.champion_key == key), None)
+        return jungle_call(jv, me.team, clock, them.respawn_timer if them is not None and them.is_dead else 0.0)
 
     def _steady_push(self, read: str | None, now: float) -> str | None:
         """A push read must hold for PUSH_HOLD_S before the HUD changes (no flicker at the clash line)."""

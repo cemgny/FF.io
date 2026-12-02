@@ -385,3 +385,30 @@ def test_a_jungler_without_a_position_is_found_by_smite():
         players[1]["summonerSpells"] = {"a": {"rawDisplayName": "GeneratedTip_SummonerSpell_SummonerSmite_DisplayName"}}
         players[1]["level"] = 10
     assert lane_leads(lead_snap(edit), Costs())["JNG"] == LaneLead(2.0, 0)
+
+
+def test_mirror_match_ally_does_not_count_as_the_enemy_laner():
+    m = MissTracker()
+    ally_zed = Sighting("Zed", "ORDER", (2000.0, 2000.0), 0.95)   # our own Zed, far from mid
+    out = m.update(200.0, [sighting("Zed", MID_POINT), ALLY_MID], LANERS, {"MID": True}, set(), "CHAOS")
+    for i in range(1, 60):
+        out += m.update(200.0 + i * 0.5, [ally_zed, ALLY_MID], LANERS, {"MID": True}, set(), "CHAOS")
+    assert out == ["MID"]
+
+
+def test_an_ally_standing_close_does_not_silence_miss_forever():
+    m = MissTracker()
+    close_ally = Sighting("Ally", "ORDER", (MID_POINT[0] - 1200, MID_POINT[1] - 400), 0.95)
+    out = m.update(200.0, [sighting("Zed", MID_POINT), close_ally], LANERS, {"MID": True}, set(), "CHAOS")
+    for i in range(1, 80):
+        out += m.update(200.0 + i * 0.5, [close_ally], LANERS, {"MID": True}, set(), "CHAOS")
+    assert out == ["MID"]
+
+
+def test_an_unrecognised_icon_there_still_keeps_it_quiet_with_the_team_known():
+    m = MissTracker()
+    out = m.update(200.0, [sighting("Zed", MID_POINT), ALLY_MID], LANERS, {"MID": True}, set(), "CHAOS")
+    for i in range(1, 40):
+        out += m.update(200.0 + i * 0.5, [unknown_ring((MID_POINT[0] + 300, MID_POINT[1])), ALLY_MID], LANERS,
+                        {"MID": True}, set(), "CHAOS")
+    assert out == []

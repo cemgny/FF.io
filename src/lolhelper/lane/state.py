@@ -55,7 +55,7 @@ def wave_timer(snap: GameSnapshot, lane: str, s: Settings) -> tuple[float, bool]
     if is_swiftplay(snap):   # every 25 s from 12:00; a cannon in every wave from the third on
         spawn, n = spawn0, 1
         while spawn + travel <= now:
-            spawn += SWIFTPLAY.fast_wave_interval_s if spawn >= SWIFTPLAY.fast_waves_from_s else interval
+            spawn += SWIFTPLAY.fast_wave_interval_s if spawn >= SWIFTPLAY.fast_waves_from_s - 1.0 else interval
             n += 1
         return spawn + travel - now, n >= SWIFTPLAY.cannon_from_wave
     first_arrival = spawn0 + travel
@@ -130,8 +130,13 @@ def back_advice(hp_frac: float, mana_frac: float | None, lane: str, next_buy: tu
 
 LABEL_LANE = {"TOP": "TOP", "MID": "MID", "BOT": "BOT", "SUP": "BOT"}
 COVER_RADIUS = 1900.0   # ~1.5 icon diameters: another icon here may be hiding the laner
+COVER_MAX_S = 6.0       # one of our own icons there hides the laner only this long after it was really seen:
+                        # an ally trading in lane stands this close all the time and would silence every MISS
 VANISH_WINDOW_S = 2.0   # an ally must still be in the lane this soon after the laner disappears
 FRAME_GAP_S = 2.0       # no frames for longer than this (alt-tab, tracking off): pause the clock
+
+
+MARK_MAX_S = 45.0   # an older last-seen spot says nothing about where they are now
 
 
 class MissTracker:
@@ -145,6 +150,7 @@ class MissTracker:
         self._min = min_unseen_s
         self._earliest = earliest_s
         self._last_seen: dict[str, float] = {}
+        self._real_seen: dict[str, float] = {}   # really seen, not just "maybe under an icon"
         self._last_pos: dict[str, tuple[float, float]] = {}
         self._in_lane: dict[str, bool] = {}
         self._last_in_lane: dict[str, float] = {}  # last time seen (or covered) inside their own lane
@@ -157,18 +163,21 @@ class MissTracker:
         self._min = seconds
 
     def update(self, game_time: float, sightings: list[Sighting], enemy_laners: dict[str, str],
-               ally_in_lane: dict[str, bool], dead: set[str]) -> list[str]:
+               ally_in_lane: dict[str, bool], dead: set[str], enemy_team: str | None = None) -> list[str]:
+        """`enemy_team` (when known) keeps an ally playing the same champion from counting as the enemy laner."""
         if self._last_update is not None and game_time - self._last_update > FRAME_GAP_S:
             gap = game_time - self._last_update
             self._last_seen = {k: v + gap for k, v in self._last_seen.items()}
             self._last_in_lane = {k: v + gap for k, v in self._last_in_lane.items()}
+            self._real_seen = {k: v + gap for k, v in self._real_seen.items()}
         self._last_update = game_time
-        seen = {s.champion_key: s for s in sightings if s.champion_key in enemy_laners}
+        seen = {s.champion_key: s for s in sightings
+                if s.champion_key in enemy_laners and (enemy_team is None or s.team == enemy_team)}
         missing: list[str] = []
         for key, label in enemy_laners.items():
             lane = LABEL_LANE.get(label, label)
             if key in seen:
-                self._last_seen[key] = game_time
+                self._last_seen[key] = self._real_seen[key] = game_time
                 self._last_pos[key] = seen[key].map_xy
                 self._in_lane[key] = lane_of(seen[key].map_xy) == lane
                 if self._in_lane[key]:
@@ -184,8 +193,12 @@ class MissTracker:
             if last is None:
                 continue
             pos = self._last_pos.get(key)
-            if pos is not None and any(math.hypot(s.map_xy[0] - pos[0], s.map_xy[1] - pos[1]) <= COVER_RADIUS
-                                       for s in sightings):
+            near = [s for s in sightings
+                    if pos is not None and math.hypot(s.map_xy[0] - pos[0], s.map_xy[1] - pos[1]) <= COVER_RADIUS]
+            # An unrecognised or enemy icon there may be the laner itself. One of our own champions standing
+            # close is just the lane being played: it hides the laner for a moment, not for minutes.
+            maybe_them = any(not s.champion_key or enemy_team is None or s.team == enemy_team for s in near)
+            if near and (maybe_them or game_time - self._real_seen.get(key, last) <= COVER_MAX_S):
                 self._last_seen[key] = game_time  # possibly hidden under another icon right there
                 if self._in_lane.get(key):
                     self._last_in_lane[key] = game_time
@@ -200,6 +213,22 @@ class MissTracker:
                 if label not in missing:
                     missing.append(label)
         return missing
+
+    def marks(self, game_time: float, dead: set[str], max_age_s: float = MARK_MAX_S) -> list[tuple[float, float]]:
+        """Where each missing laner was last seen: the spots for a "?" on the minimap.
+
+        A laner counts from the moment a MISS call would (unseen for the MISS time), until they show up again, die,
+        or the spot is too old to mean anything. Nothing without fresh frames."""
+        if self._last_update is None or game_time - self._last_update > FRAME_GAP_S:
+            return []
+        out = []
+        for key, last in self._last_seen.items():
+            pos = self._last_pos.get(key)
+            if pos is None or key in dead:
+                continue
+            if self._min <= game_time - last <= max_age_s:
+                out.append(pos)
+        return out
 
     def status(self, key: str, game_time: float, dead: bool) -> str:
         """Status dot for one enemy laner: "dead", "ok" (in their lane within the window), "miss", or "none"

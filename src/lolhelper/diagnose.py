@@ -34,6 +34,9 @@ def diagnose(settings, cache_dir: Path, *, find_window: Callable, client_rect: C
     if not hwnd:
         return out
     client = client_rect(hwnd)
+    if not client:
+        out.append("client rect: the window has no area (minimised?)")
+        return out
     out.append(f"client rect {client}; LoL in front: {foreground() == hwnd}; {_dpi_report(hwnd)}")
     geom = geometry_from_bp(client, settings.minimap_rect_bp)
     out.append(f"minimap box {settings.minimap_rect_bp} -> "

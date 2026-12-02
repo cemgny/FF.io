@@ -41,6 +41,9 @@ def parse_hotkey(s: str) -> tuple[int, int]:
         vk = code
     if vk is None:
         raise ValueError(f"hotkey has no key: {s!r}")
+    if not mods & (MOD_CONTROL | MOD_ALT | MOD_WIN) and not 0x70 <= vk <= 0x87:
+        # a bare letter or digit would be taken away from the game (and from chat); function keys may stand alone
+        raise ValueError(f"hotkey needs ctrl, alt or win: {s!r}")
     return mods, vk
 
 

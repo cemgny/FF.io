@@ -6,25 +6,28 @@ import math
 from dataclasses import dataclass
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 
+from .. import theme
 from ..overlay import OverlayWindow
+from .jungle import JungleView
 
-WIDTH = 230
+WIDTH = 320   # wide enough for a jungle call's detail line; the rows are only as wide as their text
 ROW_H = 22
 SUB_H = 16
 GAP = 3
 MARGIN = 4          # same as the objective tiles window margin
 BELOW_GAP = 4
-BG = QColor(9, 13, 19, 215)
-TEXT = QColor(230, 232, 236)
-MUTED = QColor(150, 158, 168)
-GOLD = QColor(200, 170, 110)
-PUSH_COLOURS = {"SAFE": QColor(90, 200, 130), "RISKY": QColor(235, 170, 60), "INCOMING": QColor(110, 160, 230),
+BG = theme.with_alpha(theme.INK, 222)
+TEXT = theme.TEXT
+MUTED = theme.MUTED
+GOLD = theme.GOLD
+PUSH_COLOURS = {"SAFE": theme.GOOD, "RISKY": theme.WARN, "INCOMING": theme.INFO,
                 "UNKNOWN": MUTED, "EVEN": MUTED, None: MUTED}
 PUSH_TEXT = {"SAFE": "PUSH SAFE", "RISKY": "PUSH RISKY", "INCOMING": "WAVE INCOMING", "UNKNOWN": "PUSH ? (jungler unknown)",
              "EVEN": "EVEN WAVE", None: "PUSH —"}
-BACK_COLOUR = QColor(230, 90, 70)
+BACK_COLOUR = theme.BAD
+TONE_COLOURS = {"go": theme.GOOD, "danger": theme.BAD, "info": MUTED}
 BASE_H = ROW_H * 3 + SUB_H + GAP * 3 + 2
 
 
@@ -45,7 +48,7 @@ def _clock(seconds: float) -> str:
 class LaneHud(OverlayWindow):
     def __init__(self):
         super().__init__()
-        self._view: LaneView | None = None
+        self._view: LaneView | JungleView | None = None
         self.last_texts: list[str] = []
         self._scale = 1.0
         self.setFixedSize(WIDTH, BASE_H)
@@ -64,7 +67,7 @@ class LaneHud(OverlayWindow):
         y = y - self.height() - BELOW_GAP
         self.move(max(cl, min(x, cr - self.width() - 1)), max(ct, min(y, cb - self.height() - 1)))
 
-    def set_view(self, view: LaneView | None) -> None:
+    def set_view(self, view: LaneView | JungleView | None) -> None:
         if view is None:
             self._view = None
             self.hide()
@@ -75,7 +78,9 @@ class LaneHud(OverlayWindow):
         if not self.isVisible():
             self.show()
 
-    def _rows(self, v: LaneView) -> list[tuple[str, QColor, bool]]:
+    def _rows(self, v: LaneView | JungleView) -> list[tuple[str, QColor, bool]]:
+        if isinstance(v, JungleView):   # the jungler's call: a headline and what it is based on
+            return [(v.headline, TONE_COLOURS.get(v.tone, MUTED), False)] + ([(v.detail, MUTED, True)] if v.detail else [])
         rows: list[tuple[str, QColor, bool]] = []
         if v.wave_eta is not None:
             rows.append((f"NEXT WAVE {_clock(v.wave_eta)}" + (" · CANNON" if v.cannon else ""),
@@ -100,18 +105,23 @@ class LaneHud(OverlayWindow):
         y = 0.0
         for text, colour, sub in self._rows(self._view):
             h = (SUB_H if sub else ROW_H) * k
-            font = QFont("Segoe UI", weight=QFont.Weight.Normal if sub else QFont.Weight.Bold)
-            font.setPixelSize(max(8, round((11 if sub else 12) * k)))
-            p.setFont(font)
-            width = min(self.width() - 1, p.fontMetrics().horizontalAdvance(text) + 22 * k)
+            p.setFont(theme.ui_font(11 * k, QFont.Weight.Normal) if sub
+                      else theme.num_font(13 * k, QFont.Weight.DemiBold, spacing=0.3 * k))
+            width = min(self.width() - 1, p.fontMetrics().horizontalAdvance(text) + (14 if sub else 26) * k)
             r = QRectF(0.5, y + 0.5, width, h - 1)
             if not sub:
-                path = QPainterPath()
-                path.addRoundedRect(r, 5 * k, 5 * k)
+                path = theme.rounded(r, 5 * k)
                 p.fillPath(path, BG)
-                p.fillRect(QRectF(r.left() + 1, r.top() + 4 * k, 3 * k, h - 9 * k), colour)  # accent bar
-            p.setPen(colour if not sub else MUTED)
-            p.drawText(r.adjusted((10 if not sub else 4) * k, 0, 0, 0),
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(theme.HAIRLINE, 1))
+                p.drawPath(path)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(colour)
+                p.drawRoundedRect(QRectF(r.left() + 5 * k, r.center().y() - 5 * k, 3 * k, 10 * k), 1.5 * k, 1.5 * k)
+            else:   # the detail line: a fainter plate, so it still reads over a bright fight
+                p.fillPath(theme.rounded(r, 4 * k), theme.with_alpha(theme.INK, 170))
+            p.setPen(QColor(178, 188, 199) if sub else TEXT if colour is MUTED else colour)
+            p.drawText(r.adjusted((14 if not sub else 6) * k, 0, 0, 0),
                        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
             self.last_texts.append(text)
             y += h + GAP * k

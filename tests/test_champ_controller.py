@@ -130,19 +130,15 @@ def test_disabled_setting_hides_panel():
     assert not panel.visible and panel.views == []
 
 
-def test_import_without_page_shows_chooser_then_imports_after_choice():
-    c, s, panel, lcu, _, saved = make()
+def test_one_click_imports_everything_without_asking_for_a_page():
+    c, s, panel, lcu, _, saved = make()                    # nothing remembered: the very first import
     c.on_lcu("ChampSelect", SESSION)
     c.on_import_all()
-    view, choices, status = panel.views[-1]
-    assert choices == [(101, "Ana sayfa"), (102, "Orman"), (103, "Destek")]
-    assert [m for m, _, _ in lcu.calls if m != "GET"] == []  # nothing written before the user chose
-    c.on_page_chosen(102)
-    assert s.rune_page_id == 102 and saved[-1] == 102
     writes = [(m, p) for m, p, _ in lcu.calls if m != "GET"]
-    assert ("PUT", "/lol-perks/v1/pages/102") in writes
+    assert ("PUT", "/lol-perks/v1/pages/101") in writes    # the page selected in the client
     assert ("PATCH", "/lol-champ-select/v1/session/my-selection") in writes
     assert ("PUT", "/lol-item-sets/v1/item-sets/222/sets") in writes
+    assert s.rune_page_id == 101 and saved[-1] == 101
     assert panel.views[-1][1] is None
     assert panel.views[-1][2] == "Runes imported · Spells set · Item set imported"
 
@@ -150,7 +146,7 @@ def test_import_without_page_shows_chooser_then_imports_after_choice():
 def test_failed_rune_write_keeps_the_page_and_says_so():
     lcu = FakeLcu({
         ("GET", "/lol-perks/v1/pages"): pages(),
-        ("PUT", "/lol-perks/v1/pages/102"): (400, None),
+        ("PUT", "/lol-perks/v1/pages/101"): (400, None),
         ("GET", "/lol-item-sets/v1/item-sets/222/sets"): (200, ITEMSETS),
     })
     c, s, panel, _, _, _ = make(Settings(rune_page_id=102), lcu)
@@ -170,14 +166,12 @@ def test_runes_are_validated_against_static_data():
     assert not any(m == "PUT" and "perks" in p for m, p, _ in lcu.calls)
 
 
-def test_deleted_dedicated_page_asks_again():
+def test_a_deleted_page_is_simply_replaced_by_the_selected_one():
     c, s, panel, lcu, _, _ = make(Settings(rune_page_id=777))
     c.on_lcu("ChampSelect", SESSION)
     c.on_import_all()
-    assert s.rune_page_id == 0
-    assert panel.views[-1][1] == [(101, "Ana sayfa"), (102, "Orman"), (103, "Destek")]
-    assert not any(m == "PUT" and "pages" in p for m, p, _ in lcu.calls)
-
+    assert s.rune_page_id == 101 and panel.views[-1][1] is None
+    assert any(m == "PUT" and p.endswith("/pages/101") for m, p, _ in lcu.calls)
 
 def test_import_ignored_without_build():
     c, _, panel, lcu, _, _ = make()
@@ -267,7 +261,7 @@ def test_import_uses_the_picked_runes_and_items():
     c.on_core_option(1)
     assert panel.picked == (1, 1)
     c.on_import_all()
-    page = next(b for m, p, b in lcu.calls if (m, p) == ("PUT", "/lol-perks/v1/pages/102"))
+    page = next(b for m, p, b in lcu.calls if (m, p) == ("PUT", "/lol-perks/v1/pages/101"))
     assert page["primaryStyleId"] == 8100 and page["selectedPerkIds"][0] == 8112
     sets = next(b for m, p, b in lcu.calls if (m, p) == ("PUT", "/lol-item-sets/v1/item-sets/222/sets"))
     assert '"3142"' in json.dumps(sets)

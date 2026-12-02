@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, Signal
 
 from ..config import Settings
-from .importer import editable_pages, import_item_set, import_runes, import_spells
+from .importer import ImportResult, import_item_set, import_runes, import_spells
 from .panel import view_icon_urls
 from .session import ChampSelectState, ChampSelectView, build_view, parse_session
 
 log = logging.getLogger(__name__)
-CHOOSE_PAGE = "Choose the rune page Feeder.io may use"
 SUMMONERS_RIFT = 11  # builds and counters are Summoner's Rift data: hide the panel in ARAM, Arena, …
 
 
@@ -22,10 +22,12 @@ def start_thread(fn: Callable[[], None]) -> None:
     threading.Thread(target=fn, name="champ-select", daemon=True).start()
 
 
+BUILD_RETRY_S = 10.0
+
+
 class ChampSelectController(QObject):
     _view_ready = Signal(object)
     _view_failed = Signal(object)
-    _choices_ready = Signal(object)
     _import_done = Signal(object)
 
     def __init__(self, settings: Settings, persist: Callable[[], None], lcu, static, stats_factory, panel,
@@ -55,11 +57,11 @@ class ChampSelectController(QObject):
         self._latest: ChampSelectState | None = None
         self._computing = False
         self._reload_static = True
+        self._retry_at: float | None = None   # a picked champion came back without a build: ask again then
         self._phase = "None"
         self._client_front = True
         self._view_ready.connect(self._on_view)
         self._view_failed.connect(self._on_view_failed)
-        self._choices_ready.connect(self._on_choices)
         self._import_done.connect(self._on_import_done)
 
     # ---- session -> view ---------------------------------------------------------------
@@ -74,6 +76,9 @@ class ChampSelectController(QObject):
             self._panel.hide()
             return
         state = parse_session(session)
+        if state is not None and state == self._state and self._retry_at is not None \
+                and time.monotonic() >= self._retry_at:
+            self._state, self._retry_at = None, None   # same lobby, but the build never arrived: fetch it again
         if state is None or state == self._state:
             return
         if self._state is not None and state.my_champion != self._state.my_champion:
@@ -129,6 +134,8 @@ class ChampSelectController(QObject):
         state, view = payload
         if state != self._state:
             return  # the session moved on while this was being fetched
+        missing = bool(state.my_champion) and view.build is None   # op.gg did not answer (or has no data)
+        self._retry_at = time.monotonic() + BUILD_RETRY_S if missing else None
         self._view = view
         key = (view.build.champion_id, view.build.position) if view.build is not None else None
         if key != self._picked_for:          # another champion or role: start from the best options again
@@ -179,9 +186,6 @@ class ChampSelectController(QObject):
             return  # a newer champion is still being looked up: never import the previous one's build
         if self._busy or self._view is None or self._view.build is None or self._state is None:
             return
-        if not self._s.rune_page_id:
-            self._ask_for_page()
-            return
         state, build, page_id = self._state, self._view.build.choose(*self._picked), self._s.rune_page_id
         champion = self._static.champion(build.champion_id)
         key = champion.key if champion else str(build.champion_id)
@@ -191,10 +195,16 @@ class ChampSelectController(QObject):
         self._refresh()
 
         def work() -> None:
-            runes, new_page = import_runes(self._lcu, page_id, build.runes,
-                                           valid=getattr(self._static, "rune_page_valid", None))
-            spells = import_spells(self._lcu, state.my_spells, build.spells)
-            items = import_item_set(self._lcu, state.summoner_id, build, key, name)
+            try:
+                runes, new_page = import_runes(self._lcu, page_id, build.runes,
+                                               valid=getattr(self._static, "rune_page_valid", None))
+                spells = import_spells(self._lcu, state.my_spells, build.spells)
+                items = import_item_set(self._lcu, state.summoner_id, build, key, name)
+            except Exception:  # noqa: BLE001 - whatever the client answered, the button must work again
+                log.exception("import failed")
+                failed = ImportResult(False, "Import failed, try again")
+                self._import_done.emit((failed, page_id, failed, failed, build))
+                return
             self._import_done.emit((runes, new_page, spells, items, build))
 
         self._run(work)
@@ -204,32 +214,13 @@ class ChampSelectController(QObject):
         self._busy = False
         if items.ok:
             self._chosen_core[build.champion_id] = build.core
-        if new_page != self._s.rune_page_id:
+        if new_page and new_page != self._s.rune_page_id:
             self._s.rune_page_id = new_page
             self._persist()
-        self._status = " · ".join(r.message for r in (runes, spells, items))
-        if not new_page:
-            self._ask_for_page()  # the dedicated page is gone: choose again, nothing else was overwritten
-            return
+        if self._state is None:
+            return  # champion select is over: nothing to report in the next lobby
+        self._status = " · ".join(dict.fromkeys(r.message for r in (runes, spells, items)))
         self._refresh()
-
-    def _ask_for_page(self) -> None:
-        def work() -> None:
-            self._choices_ready.emit(editable_pages(self._lcu))
-
-        self._run(work)
-
-    def _on_choices(self, choices) -> None:
-        self._choices = list(choices)
-        self._status = CHOOSE_PAGE if choices else "No editable rune page found"
-        self._refresh()
-
-    def on_page_chosen(self, page_id: int) -> None:
-        self._s.rune_page_id = int(page_id)
-        self._persist()
-        self._choices = None
-        self._status = ""
-        self.on_import_all()
 
 
 class _NoImages:

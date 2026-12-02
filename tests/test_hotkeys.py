@@ -61,3 +61,10 @@ def test_parse_hotkey_needs_exactly_one_key():
         parse_hotkey("a+b")
     with pytest.raises(ValueError):
         parse_hotkey("")
+
+
+def test_a_bare_letter_is_refused_so_the_game_keeps_its_keys():
+    with pytest.raises(ValueError):
+        parse_hotkey("d")
+    with pytest.raises(ValueError):
+        parse_hotkey("shift+d")

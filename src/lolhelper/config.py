@@ -53,9 +53,17 @@ class Settings:
     baron_spawn_s: float = 1200.0
     baron_respawn_s: float = 360.0
     lane_hud_enabled: bool = True
+    jungle_calls_enabled: bool = True   # for the jungler: where the enemy jungler is and what that leaves open
     miss_alerts_enabled: bool = True
     lane_dots_enabled: bool = True
     overlay_scale: int = 100          # "Overlay size" in percent: every in-game overlay grows or shrinks with it
+    # Each element's own size in percent, on top of overlay_scale: Shift + right-drag on the element changes it
+    tiles_scale: int = 100            # objective tiles, with the lane dots and the gear beside them
+    lane_hud_scale: int = 100
+    build_panel_scale: int = 100
+    champ_panel_scale: int = 150
+    postgame_panel_scale: int = 150
+    hints_seen: int = 0               # one bit per intro hint that was already shown (0 shows them all again)
     hide_from_capture: bool = False
     postgame_report_enabled: bool = True   # summary panel + saved page after each game   # True: screen shares / screenshots skip the overlays (the minimap marks always)
     miss_unseen_s: float = 5.0
@@ -68,6 +76,8 @@ class Settings:
 
 
 OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP = 60, 200, 10
+ELEMENT_SCALE_MIN, ELEMENT_SCALE_MAX, ELEMENT_SCALE_STEP = 50, 300, 10
+ELEMENT_SCALES = ("tiles_scale", "lane_hud_scale", "build_panel_scale", "champ_panel_scale", "postgame_panel_scale")
 MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP = 3, 30, 1   # seconds unseen before a MISS call
 
 # Largest sensible value per numeric field.
@@ -81,6 +91,16 @@ _MAXIMUMS: dict[str, float] = {
     "build_panel_bp": 10000,
     "overlay_scale": OVERLAY_SCALE_MAX,
     "miss_unseen_s": MISS_UNSEEN_MAX,
+    "dragon_countdown_from": 60,
+    "poll_interval_s": 5,
+    "alert_duration_ms": 60000,
+    "first_dragon_spawn_s": 3600,
+    "dragon_respawn_s": 3600,
+    "elder_respawn_s": 3600,
+    "wave_interval_s": 120,
+    "recall_s": 60,
+    "dragon_thresholds": 3600,
+    **{name: ELEMENT_SCALE_MAX for name in ELEMENT_SCALES},
 }
 
 # Smallest sensible value per numeric field; anything lower falls back to the default.
@@ -101,7 +121,7 @@ _MINIMUMS: dict[str, float] = {
     "recall_s": 1,
     "build_panel_bp": 0,
     "overlay_scale": OVERLAY_SCALE_MIN,
-    "vision_fps": 1,
+    "vision_fps": 3,   # below ~2 frames/s the jungler tracker cannot confirm a sighting
     "jungler_speed": 100,
     "jungler_unknown_fraction": 0.05,
     "dragon_thresholds": 1,
@@ -111,6 +131,8 @@ _MINIMUMS: dict[str, float] = {
     "elder_respawn_s": 1,
     "poll_interval_s": 0.1,
     "alert_duration_ms": 200,
+    "hints_seen": 0,
+    **{name: ELEMENT_SCALE_MIN for name in ELEMENT_SCALES},
 }
 
 

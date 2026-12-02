@@ -5,46 +5,73 @@ Icons are only read from disk here (ImageStore.local); the controller downloads 
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt, Signal
+import re
+from functools import partial
+
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
                                QWidget)
 
+from .. import theme
 from ..overlay import ALERT_FONT_FAMILY, load_fonts
 from .session import ChampSelectView
 from .stats import POSITION_NAME
 
-WIDTH = 310  # fits the 320 px left beside a 1280x720 client on a 1080p screen
+WIDTH = 310  # at 100%; the panel's own size (Settings.champ_panel_scale, Shift + right-drag) multiplies it
 GAP = 8
-GOLD = QColor(200, 170, 110)
-GOLD_DARK = QColor(120, 90, 40)
-TEXT = QColor(205, 214, 224)
-MUTED = QColor(140, 150, 160)
-GOOD = QColor(110, 200, 140)
-BG = QColor(9, 13, 19, 238)
-TILE_BG = QColor(30, 35, 40)
+GOLD = theme.GOLD
+GOLD_DARK = theme.GOLD_DEEP
+TEXT = theme.TEXT
+MUTED = theme.MUTED
+GOOD = theme.GOOD
+BG = theme.with_alpha(theme.INK, 240)
+TILE_BG = theme.SURFACE
+TILE_EDGE = QColor(255, 255, 255, 40)
 
-STYLE = f"""
-QLabel {{ color: rgb({TEXT.red()},{TEXT.green()},{TEXT.blue()}); font-family: 'Segoe UI'; font-size: 12px; }}
-QLabel#brand {{ color: rgb(200,170,110); font-family: '{ALERT_FONT_FAMILY}'; font-size: 15px; font-weight: 700; }}
-QLabel#subtitle {{ color: rgb(140,150,160); font-size: 10px; letter-spacing: 2px; }}
-QLabel#section {{ color: rgb(200,170,110); font-family: '{ALERT_FONT_FAMILY}'; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
-QLabel#champ {{ color: white; font-size: 15px; font-weight: 600; }}
-QLabel#meta {{ color: rgb(140,150,160); font-size: 11px; }}
-QLabel#arrow {{ color: rgb(120,90,40); font-size: 16px; }}
-QLabel#status {{ color: rgb(110,200,140); font-size: 11px; }}
-QFrame#rule {{ background: rgba(120,90,40,140); max-height: 1px; min-height: 1px; border: 0; }}
-QPushButton#import {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #d7b86e, stop:1 #a8823c);
-    color: #0b0f14; font-family: '{ALERT_FONT_FAMILY}'; font-weight: 700; font-size: 13px; letter-spacing: 1px;
-    border: 1px solid #f0e6d2; border-radius: 4px; padding: 7px; }}
-QPushButton#import:disabled {{ background: #2a2f36; color: #6b7280; border: 1px solid #3a3f46; }}
-QPushButton#choose {{ background: #1e2328; color: #c8aa6e; border: 1px solid #785a28; border-radius: 3px; padding: 4px 8px; }}
-QComboBox {{ background: #1e2328; color: #cdd6e0; border: 1px solid #3a3f46; padding: 3px; }}
-QPushButton#option {{ background: #1e2328; color: #8c96a0; border: 1px solid #3a3f46; border-radius: 3px;
-    padding: 2px 6px; font-family: 'Segoe UI'; font-size: 11px; font-weight: 600; }}
-QPushButton#option:checked {{ color: #f0e6d2; border: 1px solid #c8aa6e; background: #2a2416; }}
-QPushButton#option:hover {{ border: 1px solid #785a28; }}
+_CSS = f"""
+QLabel {{ color: {theme.css(TEXT)}; font-family: '{theme.UI_FAMILY}'; font-size: 12px; }}
+QLabel#brand {{ color: {theme.css(GOLD)}; font-family: '{ALERT_FONT_FAMILY}'; font-size: 15px; font-weight: 700; }}
+QLabel#subtitle {{ color: {theme.css(MUTED)}; font-size: 11px; }}
+QLabel#section {{ color: {theme.css(MUTED)}; font-size: 11px; font-weight: 600; }}
+QLabel#welltitle {{ color: {theme.css(theme.FAINT)}; font-size: 10px; font-weight: 600; }}
+QLabel#champ {{ color: white; font-size: 16px; font-weight: 600; }}
+QLabel#meta {{ color: {theme.css(MUTED)}; font-size: 11px; }}
+QLabel#arrow {{ color: {theme.css(theme.FAINT)}; font-size: 14px; }}
+QLabel#status {{ color: {theme.css(GOOD)}; font-size: 11px; }}
+QLabel#value {{ color: white; font-family: '{theme.NUM_FAMILY}', '{theme.UI_FAMILY}'; font-size: 15px; font-weight: 600; }}
+QFrame#rule {{ background: rgba(255,255,255,24); max-height: 1px; min-height: 1px; border: 0; }}
+QFrame#well {{ background: rgba(25,33,44,205); border: 1px solid rgba(255,255,255,20); border-radius: 6px; }}
+QPushButton#import {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #dcc07c, stop:1 #b08d47);
+    color: #0b0f14; font-family: '{theme.UI_FAMILY}'; font-weight: 700; font-size: 13px;
+    border: 0; border-radius: 6px; padding: 8px; }}
+QPushButton#import:hover {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #ecd596, stop:1 #c09c54); }}
+QPushButton#import:pressed {{ background: #a8823c; }}
+QPushButton#import:disabled {{ background: rgba(25,33,44,220); color: {theme.css(theme.FAINT)}; }}
+QPushButton#option {{ background: transparent; color: {theme.css(MUTED)}; border: 1px solid rgba(255,255,255,28);
+    border-radius: 9px; padding: 1px 8px; min-height: 16px; font-family: '{theme.NUM_FAMILY}', '{theme.UI_FAMILY}'; font-size: 11px;
+    font-weight: 600; }}
+QPushButton#option:checked {{ color: {theme.css(theme.GOLD_BRIGHT)}; border: 1px solid {theme.css(GOLD)};
+    background: rgba(200,170,110,40); }}
+QPushButton#option:hover {{ border: 1px solid {theme.css(GOLD_DARK)}; }}
+QToolTip {{ background: #0b1118; color: {theme.css(TEXT)}; border: 1px solid rgba(255,255,255,45); padding: 4px 6px;
+    font-family: '{theme.UI_FAMILY}'; font-size: 12px; }}
 """
+
+
+def scaled_css(css: str, f: float) -> str:
+    """The stylesheet with every pixel size times f (hairlines stay 1 px)."""
+    def grow(m) -> str:
+        n = int(m.group(1))
+        return m.group(0) if n <= 1 else f"{max(2, round(n * f))}px"
+    return re.sub(r"(\d+)px", grow, css)
+
+
+def style(f: float = 1.0) -> str:
+    return scaled_css(_CSS, f)
+
+
+STYLE = style()
 
 
 def pct(x: float) -> str:
@@ -99,17 +126,18 @@ class IconTile(QWidget):
     """A rounded icon with an optional caption under it; shows initials until the image is on disk."""
 
     def __init__(self, size: int, path=None, tooltip: str = "", caption: str = "", caption_color: QColor = TEXT,
-                 border: QColor = GOLD_DARK, round_: bool = False, fallback: str = ""):
+                 border: QColor = TILE_EDGE, round_: bool = False, fallback: str = "", scale: float = 1.0):
         super().__init__()
         self._size, self.caption, self._caption_color = size, caption, caption_color
+        self._k = scale
         self._border, self._round = border, round_
         self._fallback = (fallback or tooltip or "?")[:2].upper()
         pix = QPixmap(str(path)) if path else QPixmap()
         self._pix = pix if not pix.isNull() else None
         self.has_image = self._pix is not None
         self.setToolTip(tooltip)
-        cap_h = 15 if caption else 0
-        self.setFixedSize(max(size, 34 if caption else size), size + cap_h)
+        cap_h = round(15 * scale) if caption else 0
+        self.setFixedSize(max(size, round(34 * scale) if caption else size), size + cap_h)
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -121,7 +149,7 @@ class IconTile(QWidget):
         if self._round:
             path.addEllipse(r)
         else:
-            path.addRoundedRect(r, 5, 5)
+            path.addRoundedRect(r, 6 * self._k, 6 * self._k)
         p.fillPath(path, TILE_BG)
         if self._pix is not None:
             p.save()
@@ -135,26 +163,24 @@ class IconTile(QWidget):
             p.setFont(f)
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, self._fallback)
         p.setBrush(QBrush())
-        p.setPen(QPen(self._border, 1.2))
+        p.setPen(QPen(self._border, max(1.2, 1.2 * self._k)))
         p.drawPath(path)
         if self.caption:
             p.setPen(self._caption_color)
-            f = QFont("Segoe UI", weight=QFont.Weight.DemiBold)
-            f.setPixelSize(10)
-            p.setFont(f)
-            p.drawText(QRectF(0, self._size + 1, self.width(), 14), Qt.AlignmentFlag.AlignCenter, self.caption)
+            p.setFont(theme.num_font(11 * self._k, QFont.Weight.DemiBold))
+            p.drawText(QRectF(0, self._size + 1, self.width(), 14 * self._k), Qt.AlignmentFlag.AlignCenter, self.caption)
         p.end()
 
 
-def _row(*widgets, spacing: int = 6) -> QHBoxLayout:
+def _row(*widgets, spacing: int = 6, scale: float = 1.0) -> QHBoxLayout:
     row = QHBoxLayout()
-    row.setSpacing(spacing)
+    row.setSpacing(round(spacing * scale))
     row.setContentsMargins(0, 0, 0, 0)
     for w in widgets:
         if w is None:
             row.addStretch(1)
         elif isinstance(w, int):
-            row.addSpacing(w)
+            row.addSpacing(round(w * scale))
         else:
             row.addWidget(w, 0, Qt.AlignmentFlag.AlignBottom)
     return row
@@ -168,6 +194,19 @@ def _label(text: str, name: str = "") -> QLabel:
     return lbl
 
 
+def _well(title: str, widgets, spacing: int = 4, scale: float = 1.0) -> QFrame:
+    """A quiet box that groups icons under a small title (Start / Core / Boots)."""
+    f = QFrame()
+    f.setObjectName("well")
+    lay = QVBoxLayout(f)
+    k = scale
+    lay.setContentsMargins(round(6 * k), round(4 * k), round(6 * k), round(6 * k))
+    lay.setSpacing(round(3 * k))
+    lay.addWidget(_label(title, "welltitle"))
+    lay.addLayout(_row(*widgets, spacing=spacing, scale=k))
+    return f
+
+
 def _rule() -> QFrame:
     f = QFrame()
     f.setObjectName("rule")
@@ -176,7 +215,6 @@ def _rule() -> QFrame:
 
 class ChampSelectPanel(QWidget):
     import_all = Signal()
-    page_chosen = Signal(int)
     rune_option_chosen = Signal(int)   # index into build.rune_choices
     core_option_chosen = Signal(int)   # index into build.core_choices
 
@@ -185,8 +223,8 @@ class ChampSelectPanel(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         load_fonts()
-        self.setStyleSheet(STYLE)
-        self.setFixedWidth(WIDTH)
+        self._f = 1.0
+        self._last: tuple | None = None   # the last show_view arguments, to draw them again at a new size
         self._capture_excluded = False
         self.counter_tiles: list[IconTile] = []
         self.rune_tiles: list[IconTile] = []
@@ -197,9 +235,7 @@ class ChampSelectPanel(QWidget):
         self.core_option_buttons: list[QPushButton] = []
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 10, 12, 12)
-        lay.setSpacing(8)
-        lay.addLayout(_row(_label("FEEDER.IO", "brand"), None, _label("CHAMPION SELECT", "subtitle")))
+        lay.addLayout(_row(_label("FEEDER.IO", "brand"), None, _label("Champion select", "subtitle")))
         lay.addWidget(_rule())
 
         self.enemy_label = _label("", "meta")
@@ -211,23 +247,7 @@ class ChampSelectPanel(QWidget):
         self._content_layout.setSpacing(8)
         lay.addWidget(self._content)
 
-        self.chooser = QWidget()
-        cl = QVBoxLayout(self.chooser)
-        cl.setContentsMargins(0, 2, 0, 0)
-        hint = _label("Which rune page may Feeder.io use? Your other pages are never touched.", "meta")
-        hint.setWordWrap(True)
-        cl.addWidget(hint)
-        self.page_combo = QComboBox()
-        self.choose_button = QPushButton("Use this page")
-        self.choose_button.setObjectName("choose")
-        crow = QHBoxLayout()
-        crow.addWidget(self.page_combo, 1)
-        crow.addWidget(self.choose_button)
-        cl.addLayout(crow)
-        lay.addWidget(self.chooser)
-        self.choose_button.clicked.connect(self._choose)
-
-        self.import_button = QPushButton("IMPORT ALL")
+        self.import_button = QPushButton("Import runes, spells and items")
         self.import_button.setObjectName("import")
         self.import_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.import_button.clicked.connect(self.import_all.emit)
@@ -235,7 +255,25 @@ class ChampSelectPanel(QWidget):
         self.status_label = _label("", "status")
         self.status_label.setWordWrap(True)
         lay.addWidget(self.status_label)
-        self.chooser.hide()
+        self._apply_metrics()
+
+    # ---- size --------------------------------------------------------------------------
+    def _apply_metrics(self) -> None:
+        f = self._f
+        self.setStyleSheet(style(f))
+        self.setFixedWidth(round(WIDTH * f))
+        self.layout().setContentsMargins(round(14 * f), round(12 * f), round(14 * f), round(14 * f))
+        self.layout().setSpacing(round(9 * f))
+        self._content_layout.setSpacing(round(8 * f))
+
+    def set_scale(self, f: float) -> None:
+        """The panel's size (1.0 = 100%): type, icons, spacing and width all follow it."""
+        if abs(f - self._f) < 1e-6:
+            return
+        self._f = f
+        self._apply_metrics()
+        if self._last is not None:
+            self.show_view(*self._last)
 
     # ---- content -----------------------------------------------------------------------
     def _clear_content(self) -> None:
@@ -247,21 +285,25 @@ class ChampSelectPanel(QWidget):
 
     def show_view(self, view: ChampSelectView, names, images, page_choices: list[tuple[int, str]] | None,
                   status: str, picked: tuple[int, int] = (0, 0)) -> None:
-        """picked = (rune page, core path) chosen among build.rune_choices / build.core_choices."""
+        """picked = (rune page, core path) chosen among build.rune_choices / build.core_choices.
+        `page_choices` is no longer used: an import writes the page selected in the client."""
+        self._last = (view, names, images, page_choices, status, picked)
         self._clear_content()
         cl = self._content_layout
+        f = self._f
+        row = partial(_row, scale=f)
 
         def tile(size, url, tooltip="", **kw):
-            return IconTile(size, images.local(url), tooltip, **kw)
+            return IconTile(round(size * f), images.local(url), tooltip, scale=f, **kw)
 
         # Counters
-        cl.addWidget(_label("COUNTERS", "section"))
+        cl.addWidget(_label("Best picks against your lane", "section"))
         self.counter_tiles = []
         if view.enemy_laner:
             name = names.champion_name(view.enemy_laner)
             self.enemy_label.setText(f"vs {name}")
             enemy = tile(22, names.champion_icon_url(view.enemy_laner), name, round_=True)
-            cl.addLayout(_row(enemy, self.enemy_label, None))
+            cl.addLayout(row(enemy, self.enemy_label, None))
             for c in view.counters:
                 ours = 1 - c.enemy_win_rate
                 cname = names.champion_name(c.champion_id)
@@ -270,7 +312,7 @@ class ChampSelectPanel(QWidget):
                     f"{cname} — {pct(ours)} win rate vs {name} ({games(c.games)} games)",
                     caption=pct(ours), caption_color=GOOD if ours >= 0.52 else TEXT, fallback=cname))
             if self.counter_tiles:
-                cl.addLayout(_row(*self.counter_tiles, None, spacing=8))
+                cl.addLayout(row(*self.counter_tiles, None, spacing=8))
             else:
                 cl.addWidget(_label("Not enough data", "meta"))
         else:
@@ -298,7 +340,7 @@ class ChampSelectPanel(QWidget):
             head_text.addWidget(self.champion_name_label)
             head_text.addWidget(self.champion_meta_label)
             head = QHBoxLayout()
-            head.setSpacing(10)
+            head.setSpacing(round(10 * f))
             head.addWidget(tile(48, names.champion_icon_url(b.champion_id), champ_name, border=GOLD))
             head.addLayout(head_text, 1)
             cl.addLayout(head)
@@ -315,13 +357,14 @@ class ChampSelectPanel(QWidget):
                 [(f"{pct(c.win_rate)}", f"{names.rune_name(c.page.perks[0])} · {pct(c.win_rate)} win rate · "
                   f"{games(c.games)} games", images.local(names.rune_icon_url(c.page.perks[0])))
                  for c in full.rune_choices], picked[0], self.rune_option_chosen)
-            cl.addLayout(_row(_label("RUNES", "section"), None, *self.rune_option_buttons, spacing=4))
-            cl.addLayout(_row(keystone, *primary, 6, *secondary, 6, *shards, None, spacing=4))
+            cl.addLayout(row(_label("Runes", "section"), None, *self.rune_option_buttons, spacing=4))
+            cl.addLayout(row(keystone, *primary, 6, *secondary, 6, *shards, None, spacing=4))
 
             self.spell_tiles = [tile(28, names.spell_icon_url(s), names.spell_name(s)) for s in b.spells]
             champ = names.champion(b.champion_id)
+            ability = getattr(names, "ability_local", names.ability)   # this runs on the GUI thread: no downloads
             for slot in skill_max_order(b.skill_order):
-                a = names.ability(champ.key, slot) if champ else None
+                a = ability(champ.key, slot) if champ else None
                 self.skill_tiles.append(tile(28, a[1] if a else None, f"{slot} · {a[0]}" if a else slot,
                                              caption=slot, caption_color=GOLD, fallback=slot))
             skills: list = []
@@ -329,11 +372,11 @@ class ChampSelectPanel(QWidget):
                 if i:
                     skills.append(_label("›", "arrow"))
                 skills.append(t)
-            cl.addLayout(_row(_label("SPELLS", "section"), None, _label("SKILL ORDER", "section")))
-            cl.addLayout(_row(*self.spell_tiles, None, *skills, spacing=5))
+            cl.addLayout(row(_label("Spells", "section"), None, _label("Max order", "section")))
+            cl.addLayout(row(*self.spell_tiles, None, *skills, spacing=5))
 
             groups = []
-            for title, ids in (("START", b.starter), ("CORE", b.core), ("BOOTS", b.boots)):
+            for title, ids in (("Start", b.starter), ("Core", b.core), ("Boots", b.boots)):
                 tiles = [tile(28, names.item_icon_url(i), names.item_name(i)) for i in ids]
                 self.item_tiles += tiles
                 if tiles:
@@ -342,23 +385,10 @@ class ChampSelectPanel(QWidget):
                 [(f"#{i + 1} {pct(c.win_rate)}", " › ".join(names.item_name(x) for x in c.ids)
                   + f" · {pct(c.win_rate)} win rate · {games(c.games)} games", None)
                  for i, c in enumerate(full.core_choices)], picked[1], self.core_option_chosen)
-            cl.addLayout(_row(_label("ITEMS", "section"), None, *self.core_option_buttons, spacing=4))
-            item_row: list = []
-            for gi, (_, tiles) in enumerate(groups):
-                if gi:
-                    item_row.append(_label("›", "arrow"))
-                item_row += tiles
-            cl.addLayout(_row(*item_row, None, spacing=4))
+            cl.addLayout(row(_label("Items", "section"), None, *self.core_option_buttons, spacing=4))
+            cl.addLayout(row(*[_well(title, tiles, scale=f) for title, tiles in groups], None, spacing=6))
 
-        # Chooser / button / status
-        if page_choices is not None:
-            self.page_combo.clear()
-            for pid, pname in page_choices:
-                self.page_combo.addItem(pname, pid)
-            self.chooser.show()
-        else:
-            self.chooser.hide()
-        self.import_button.setEnabled(b is not None and page_choices is None)
+        self.import_button.setEnabled(b is not None)
         self.status_label.setText(status)
         self._fit_height()
 
@@ -376,6 +406,7 @@ class ChampSelectPanel(QWidget):
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             if icon_path:
                 btn.setIcon(QIcon(str(icon_path)))
+                btn.setIconSize(QSize(round(14 * self._f), round(14 * self._f)))
             btn.clicked.connect(lambda _=False, index=i: signal.emit(index))
             buttons.append(btn)
         return buttons
@@ -392,21 +423,11 @@ class ChampSelectPanel(QWidget):
         h = layout.totalHeightForWidth(self.width())
         self.setFixedHeight(h if h > 0 else layout.totalSizeHint().height())
 
-    def _choose(self) -> None:
-        page_id = self.page_combo.currentData()
-        if page_id:
-            self.page_chosen.emit(int(page_id))
-
     # ---- window ------------------------------------------------------------------------
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        path = QPainterPath()
-        path.addRoundedRect(r, 10, 10)
-        p.fillPath(path, BG)
-        p.setPen(QPen(GOLD_DARK, 1))
-        p.drawPath(path)
+        theme.paint_panel(p, QRectF(self.rect()), radius=10)
         p.end()
 
     def place_beside(self, client: tuple[int, int, int, int], screen: tuple[int, int, int, int]) -> None:

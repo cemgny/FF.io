@@ -3,7 +3,7 @@ FEEDER.IO — League of Legends yardımcı overlay
 
 Oyuna dokunmaz: oyunun hafızasını okumaz, oyuna tuş/tık göndermez. Sadece Riot'un resmi yerel
 oyun verisini (127.0.0.1:2999), League istemcisinin kendi API'sini ve ekrandaki minimapi okur.
-İstemciye yalnızca senin tıklamanla yazar (IMPORT ALL), o da sadece senin seçtiğin TEK rün sayfasına.
+İstemciye yalnızca senin tıklamanla yazar (Import), o da sadece istemcide o an seçili olan TEK rün sayfasına.
 
 
 KURULUM
@@ -32,7 +32,8 @@ Swiftplay'de şampiyon seçimi ekranı olmadığı için o panel çıkmaz; oyun 
 Şampiyon seçimi (istemcinin yanında panel)
   - Karşı lanere göre counter'lar.
   - RUNES / ITEMS: en yüksek winrate'li 3'er seçenek, tıklayıp seç.
-  - IMPORT ALL: rünleri (ilk seferde hangi sayfayı kullanacağını sorar), büyüleri ve item setini yükler.
+  - Import: tek tıkla rünleri (istemcide seçili rün sayfasının üzerine), büyüleri ve item setini yükler.
+  - Boyut: herhangi bir elemanın üstünde Shift + sağ tık basılı tutup sağa/sola çek (büyüt/küçült).
 
 Oyun içi
   - Ejderha uyarısı: 60 / 30 / 15 sn kala yazı + kükreme, son saniyelerde geri sayım.

@@ -60,6 +60,7 @@ class MinimapController(QObject):
         if not self._active:
             if snap is None:  # game over: the next game starts from a clean slate
                 self._roster = None
+                self._worker.set_targets(None, {}, {})   # never match the next game with these
                 self._icons_missing = False
                 self._tracker.reset(None, None)
                 self._last_visible = self._last_caution = None

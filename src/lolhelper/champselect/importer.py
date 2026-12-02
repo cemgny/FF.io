@@ -1,7 +1,7 @@
 """The three client writes, each only on the user's click.
 
-Runes go only to the one page the user dedicated; item sets touch only our own
-"feeder-" sets; spells keep Flash on the key the user already uses.
+Runes overwrite the rune page that is selected in the client (one click, nothing to choose); item sets touch
+only our own "feeder-" sets; spells keep Flash on the key the user already uses.
 """
 
 from __future__ import annotations
@@ -31,42 +31,50 @@ def _ok(status: int) -> bool:
     return 200 <= status < 300
 
 
-def editable_pages(lcu) -> list[tuple[int, str]]:
-    status, pages = lcu.get(PAGES)
-    if not _ok(status) or not isinstance(pages, list):
-        return []
-    return [(int(p["id"]), str(p.get("name", ""))) for p in pages
-            if isinstance(p, dict) and p.get("isEditable") and p.get("isDeletable")]
+def _editable(pages) -> list[dict]:
+    return [p for p in pages if isinstance(p, dict) and p.get("isEditable") and p.get("isDeletable")
+            and p.get("id") is not None]
+
+
+def target_page(pages, remembered: int = 0) -> dict | None:
+    """The page an import overwrites: the one selected in the client; when that is a preset (not editable),
+    the page we wrote last time; else the first page the user owns. None when they own no page at all."""
+    editable = _editable(pages)
+    current = next((p for p in editable if p.get("current")), None)
+    ours = next((p for p in editable if p.get("id") == remembered), None)
+    return current or ours or (editable[0] if editable else None)
 
 
 def import_runes(lcu, page_id: int, runes: RunePage, valid=None) -> tuple[ImportResult, int]:
-    """Overwrite only the dedicated page, with the full page object; never delete or recreate pages.
+    """Write the runes over the page selected in the client (see target_page), with the full page object; a new
+    page is made only when the user owns none. Never deletes a page.
 
-    Returns the result and the page id to remember (0 when the dedicated page is gone)."""
-    if not page_id:
-        return ImportResult(False, "No rune page chosen"), 0
+    `page_id` is the page written last time (0: none yet). Returns the result and the id of the page written."""
     status, pages = lcu.get(PAGES)
     if status == 0:
         return ImportResult(False, MSG_UNREACHABLE), page_id
     if not _ok(status) or not isinstance(pages, list):
         return ImportResult(False, "Runes could not be imported"), page_id
-    page = next((p for p in pages if isinstance(p, dict) and p.get("id") == page_id
-                 and p.get("isEditable") and p.get("isDeletable")), None)
-    if page is None:
-        return ImportResult(False, "Feeder.io page not found — choose again"), 0
     if valid is not None and not valid(runes):
         return ImportResult(False, "Runes could not be imported (outdated build data)"), page_id
-    body = dict(page)
-    body.update({
+    ours = {
         "name": PAGE_NAME,
         "primaryStyleId": runes.primary_style,
         "subStyleId": runes.sub_style,
         "selectedPerkIds": list(runes.perks),
         "current": True,
-    })
-    status, _ = lcu.put(f"{PAGES}/{page_id}", body)
-    if _ok(status):
-        return ImportResult(True, "Runes imported"), page_id
+    }
+    page = target_page(pages, page_id)
+    if page is None:   # only the client's preset pages exist: make our own
+        status, made = lcu.post(PAGES, ours)
+        if _ok(status):
+            new_id = made.get("id") if isinstance(made, dict) else None
+            return ImportResult(True, "Runes imported"), int(new_id) if new_id else page_id
+    else:
+        target = int(page["id"])
+        status, _ = lcu.put(f"{PAGES}/{target}", {**page, **ours})
+        if _ok(status):
+            return ImportResult(True, "Runes imported"), target
     if status == 0:
         return ImportResult(False, MSG_UNREACHABLE), page_id
     return ImportResult(False, "Runes could not be imported"), page_id

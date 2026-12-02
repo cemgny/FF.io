@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from lolhelper.champselect.importer import editable_pages, import_item_set, import_runes, import_spells
+from lolhelper.champselect.importer import import_item_set, import_runes, import_spells, target_page
 from lolhelper.champselect.stats import Build, RunePage
 
 FIX = Path(__file__).parent / "fixtures" / "lcu"
@@ -44,36 +44,67 @@ def writes(lcu):
     return [(m, p) for m, p, _ in lcu.calls if m != "GET"]
 
 
-def test_editable_pages_excludes_presets():
-    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
-    assert editable_pages(lcu) == [(101, "Ana sayfa"), (102, "Orman"), (103, "Destek")]
+def only(*ids, current=None):
+    """The fixture's pages, cut down to `ids`, with `current` selected in the client."""
+    status, all_pages = pages()
+    kept = [dict(p, current=p["id"] == current) for p in all_pages if p["id"] in ids]
+    return status, kept
 
 
-def test_runes_put_to_dedicated_page_only():
-    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
-    result, page_id = import_runes(lcu, 102, RUNES)
-    assert result.ok and result.message == "Runes imported" and page_id == 102
-    assert writes(lcu) == [("PUT", "/lol-perks/v1/pages/102")]
+def test_one_click_overwrites_the_page_selected_in_the_client():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})          # 101 is the selected page
+    result, page_id = import_runes(lcu, 0, RUNES)                      # first import ever: nothing remembered
+    assert result.ok and result.message == "Runes imported" and page_id == 101
+    assert writes(lcu) == [("PUT", "/lol-perks/v1/pages/101")]
     body = lcu.calls[-1][2]
     assert body["name"] == "Feeder.io" and body["primaryStyleId"] == 8000 and body["subStyleId"] == 8300
     assert body["selectedPerkIds"] == list(RUNES.perks) and body["current"] is True
 
 
+def test_the_selected_page_wins_over_the_one_written_last_time():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
+    _, page_id = import_runes(lcu, 102, RUNES)
+    assert page_id == 101 and writes(lcu) == [("PUT", "/lol-perks/v1/pages/101")]
+
+
+def test_a_selected_preset_is_never_written_the_last_written_page_is_used():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): only(102, 103, 900, current=900)})
+    _, page_id = import_runes(lcu, 103, RUNES)
+    assert page_id == 103 and writes(lcu) == [("PUT", "/lol-perks/v1/pages/103")]
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): only(102, 103, 900, current=900)})
+    _, page_id = import_runes(lcu, 777, RUNES)                         # that page is gone: the first one they own
+    assert page_id == 102 and writes(lcu) == [("PUT", "/lol-perks/v1/pages/102")]
+
+
+def test_a_page_is_made_only_when_the_user_owns_none():
+    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): only(900, current=900),
+                   ("POST", "/lol-perks/v1/pages"): (200, {"id": 555})})
+    result, page_id = import_runes(lcu, 0, RUNES)
+    assert result.ok and page_id == 555 and writes(lcu) == [("POST", "/lol-perks/v1/pages")]
+    assert lcu.calls[-1][2]["selectedPerkIds"] == list(RUNES.perks)
+
+
+def test_target_page_order():
+    _, all_pages = pages()
+    assert target_page(all_pages, 103)["id"] == 101
+    assert target_page([p for p in all_pages if p["id"] == 900]) is None
+
+
 def test_failed_put_never_deletes_or_recreates():
     lcu = FakeLcu({
         ("GET", "/lol-perks/v1/pages"): pages(),
-        ("PUT", "/lol-perks/v1/pages/102"): (400, {"message": "no"}),
+        ("PUT", "/lol-perks/v1/pages/101"): (400, {"message": "no"}),
     })
     result, page_id = import_runes(lcu, 102, RUNES)
     assert not result.ok and page_id == 102
-    assert writes(lcu) == [("PUT", "/lol-perks/v1/pages/102")]
+    assert writes(lcu) == [("PUT", "/lol-perks/v1/pages/101")]
 
 
 def test_put_sends_the_full_page_object():
     lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
     import_runes(lcu, 102, RUNES)
     body = lcu.calls[-1][2]
-    assert body["id"] == 102 and body["order"] == 1 and body["isEditable"] and body["isDeletable"]
+    assert body["id"] == 101 and body["isEditable"] and body["isDeletable"] and "order" in body
 
 
 def test_invalid_runes_write_nothing():
@@ -86,25 +117,6 @@ def test_pages_are_read_once():
     lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
     import_runes(lcu, 102, RUNES)
     assert [c for c in lcu.calls if c[0] == "GET"] == [("GET", "/lol-perks/v1/pages", None)]
-
-
-def test_missing_dedicated_page_asks_again_and_writes_nothing():
-    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
-    result, page_id = import_runes(lcu, 777, RUNES)
-    assert not result.ok and "choose again" in result.message and page_id == 0
-    assert writes(lcu) == []
-
-
-def test_unset_page_writes_nothing():
-    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
-    result, page_id = import_runes(lcu, 0, RUNES)
-    assert not result.ok and result.message == "No rune page chosen" and writes(lcu) == []
-
-
-def test_preset_page_is_never_written():
-    lcu = FakeLcu({("GET", "/lol-perks/v1/pages"): pages()})
-    result, _ = import_runes(lcu, 900, RUNES)
-    assert not result.ok and writes(lcu) == []
 
 
 def test_spells_keep_flash_slot():

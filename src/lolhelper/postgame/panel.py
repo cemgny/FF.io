@@ -3,23 +3,44 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QPainter
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from ..champselect.panel import BG, GAP, GOLD_DARK, STYLE, WIDTH, _label, _rule
+from .. import theme
+from ..champselect.panel import GAP, WIDTH, _label, _rule, scaled_css, style
 from ..overlay import load_fonts
 from .html import QUEUES, ROLE_TITLE, _clock
 
-EXTRA_STYLE = """
-QLabel#win { color: rgb(90,205,120); font-size: 20px; font-weight: 700; }
-QLabel#loss { color: rgb(235,95,80); font-size: 20px; font-weight: 700; }
-QLabel#good { color: rgb(150,215,165); font-size: 12px; }
-QLabel#work { color: rgb(240,190,120); font-size: 12px; }
-QLabel#mate { color: #f0e6d2; font-size: 13px; font-weight: 700; padding-top: 4px; }
-QPushButton#close { background: transparent; color: #8c96a0; border: 0; font-size: 16px; padding: 0 4px; }
-QPushButton#close:hover { color: #f0e6d2; }
+EXTRA_STYLE = f"""
+QLabel#win {{ color: {theme.css(theme.GOOD)}; font-family: '{theme.BRAND_FAMILY}'; font-size: 22px; font-weight: 700; }}
+QLabel#loss {{ color: {theme.css(theme.BAD)}; font-family: '{theme.BRAND_FAMILY}'; font-size: 22px; font-weight: 700; }}
+QLabel#good {{ color: {theme.css(theme.TEXT)}; font-size: 12px; padding-left: 10px; }}
+QLabel#work {{ color: {theme.css(theme.TEXT)}; font-size: 12px; padding-left: 10px; }}
+QLabel#mate {{ color: {theme.css(theme.GOLD_BRIGHT)}; font-size: 12px; font-weight: 700; padding-top: 4px; }}
+QLabel#caption {{ color: {theme.css(theme.MUTED)}; font-size: 10px; }}
+QPushButton#close {{ background: transparent; color: {theme.css(theme.MUTED)}; border: 0; font-size: 16px; padding: 0 4px; }}
+QPushButton#close:hover {{ color: {theme.css(theme.GOLD_BRIGHT)}; }}
 """
 SHOWN_NOTES = 3
+
+
+class NoteLabel(QLabel):
+    """A note with a coloured bar on its left: green for what went well, amber for what to work on."""
+
+    def __init__(self, text: str, bar):
+        super().__init__(text)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self._bar = bar
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(self._bar)
+        w = max(2.5, self.fontMetrics().height() * 0.16)
+        p.drawRoundedRect(QRectF(1, 2, w, self.height() - 4), w / 2, w / 2)
+        p.end()
 
 
 class PostGamePanel(QWidget):
@@ -30,14 +51,14 @@ class PostGamePanel(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         load_fonts()
-        self.setStyleSheet(STYLE + EXTRA_STYLE)
-        self.setFixedWidth(WIDTH)
+        self._f = 1.0
+        self._last: tuple | None = None   # the last show_report arguments, to draw them again at a new size
         self.praise_lines: list[str] = []
         self.tip_lines: list[str] = []
         self.team_lines: list[str] = []     # each teammate: name, champion, KDA and their top notes
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 10, 12, 12)
-        lay.setSpacing(6)
+        lay.setContentsMargins(14, 12, 14, 14)
+        lay.setSpacing(7)
         self.close_button = QPushButton("×")
         self.close_button.setObjectName("close")
         self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -45,18 +66,36 @@ class PostGamePanel(QWidget):
         top = QHBoxLayout()
         top.addWidget(_label("FEEDER.IO", "brand"))
         top.addStretch(1)
-        top.addWidget(_label("POST-GAME", "subtitle"))
+        top.addWidget(_label("Post-game", "subtitle"))
         top.addWidget(self.close_button)
         lay.addLayout(top)
         lay.addWidget(_rule())
         self._body = QVBoxLayout()
         self._body.setSpacing(5)
         lay.addLayout(self._body)
-        self.report_button = QPushButton("FULL REPORT")
+        self.report_button = QPushButton("Open the full report")
         self.report_button.setObjectName("import")
         self.report_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.report_button.clicked.connect(self.open_report.emit)
         lay.addWidget(self.report_button)
+        self._apply_metrics()
+
+    def _apply_metrics(self) -> None:
+        f = self._f
+        self.setStyleSheet(style(f) + scaled_css(EXTRA_STYLE, f))
+        self.setFixedWidth(round(WIDTH * f))
+        self.layout().setContentsMargins(round(14 * f), round(12 * f), round(14 * f), round(14 * f))
+        self.layout().setSpacing(round(7 * f))
+        self._body.setSpacing(round(5 * f))
+
+    def set_scale(self, f: float) -> None:
+        """The panel's size (1.0 = 100%): type, spacing and width follow it."""
+        if abs(f - self._f) < 1e-6:
+            return
+        self._f = f
+        self._apply_metrics()
+        if self._last is not None:
+            self.show_report(*self._last)
 
     def _clear(self) -> None:
         while self._body.count():
@@ -67,13 +106,38 @@ class PostGamePanel(QWidget):
                 w.deleteLater()
 
     def _add(self, text: str, name: str = "", wrap: bool = True) -> QLabel:
-        lbl = _label(text, name)
+        if name in ("good", "work"):
+            lbl = NoteLabel(text, theme.GOOD if name == "good" else theme.WARN)
+            lbl.setObjectName(name)
+        else:
+            lbl = _label(text, name)
         lbl.setWordWrap(wrap)
         self._body.addWidget(lbl)
         return lbl
 
+    def _stats(self, pairs: list[tuple[str, str]]) -> None:
+        """The key numbers as a row of small tiles: the value, and under it what it is."""
+        holder = QWidget()
+        row = QHBoxLayout(holder)
+        k = self._f
+        row.setContentsMargins(0, round(2 * k), 0, round(2 * k))
+        row.setSpacing(round(5 * k))
+        for value, caption in pairs:
+            tile = QFrame()
+            tile.setObjectName("well")
+            col = QVBoxLayout(tile)
+            col.setContentsMargins(round(4 * k), round(5 * k), round(4 * k), round(5 * k))
+            col.setSpacing(0)
+            for text, name in ((value, "value"), (caption, "caption")):
+                lbl = _label(text, name)
+                lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                col.addWidget(lbl)
+            row.addWidget(tile, 1)
+        self._body.addWidget(holder)
+
     def show_report(self, r, info, path, players: dict | None = None) -> None:
         """`r` is this player's report; `players` (participant id -> report) adds the team list for the group review."""
+        self._last = (r, info, path, players)
         self._clear()
         me = r.me
         name = lambda cid: info.name(cid) if info else f"#{cid}"  # noqa: E731
@@ -82,31 +146,33 @@ class PostGamePanel(QWidget):
         queue = QUEUES.get(r.queue_id, r.game_mode.title())
         self._add(f"{name(me.champion_id)} · {role} · {queue} · {_clock(r.duration_s)}", "meta")
         kda = (me.kills + me.assists) / max(1, me.deaths)
-        self._add(f"{me.kills}/{me.deaths}/{me.assists} ({kda:.1f})  ·  {me.cs / r.minutes:.1f} CS/min  ·  "
-                  f"{r.kill_participation:.0%} KP  ·  {me.vision / r.minutes:.1f} vision/min")
+        self._stats([(f"{me.kills}/{me.deaths}/{me.assists}", f"{kda:.1f} KDA"),
+                     (f"{me.cs / r.minutes:.1f}", "CS / min"),
+                     (f"{r.kill_participation:.0%}", "kill part."),
+                     (f"{me.vision / r.minutes:.1f}", "vision / min")])
         if r.opponent and r.at10:
             self._add(f"vs {name(r.opponent.champion_id)} at 10:00: {r.at10.gold:+d} gold, {r.at10.cs:+d} CS, "
                       f"{r.at10.level:+d} level", "meta")
         self.praise_lines = list(r.praise[:SHOWN_NOTES])
         self.tip_lines = list(r.tips[:SHOWN_NOTES])
         self._body.addWidget(_rule())
-        self._add("WHAT WENT WELL", "section", wrap=False)
+        self._add("What went well", "section", wrap=False)
         for t in self.praise_lines or ["Nothing stood out this time"]:
-            self._add(f"+  {t}", "good")
-        self._add("WHAT TO WORK ON", "section", wrap=False)
+            self._add(t, "good")
+        self._add("What to work on", "section", wrap=False)
         for t in self.tip_lines or ["Nothing to fix this time"]:
-            self._add(f"•  {t}", "work")
+            self._add(t, "work")
         self.team_lines = []
         mates = [players[ln.participant_id] for ln in r.allies
                  if players and ln.participant_id != me.participant_id and ln.participant_id in players]
         if mates:
             self._body.addWidget(_rule())
-            self._add("TEAM", "section", wrap=False)
+            self._add("Your team", "section", wrap=False)
             for m in mates:
                 who = m.name or name(m.me.champion_id)
                 head = f"{who} · {name(m.me.champion_id)} {m.me.kills}/{m.me.deaths}/{m.me.assists}"
-                notes = [(f"+  {m.praise[0]}", "good")] if m.praise else []
-                notes += [(f"•  {m.tips[0]}", "work")] if m.tips else []
+                notes = [(m.praise[0], "good")] if m.praise else []
+                notes += [(m.tips[0], "work")] if m.tips else []
                 self.team_lines.append("\n".join([head] + [t for t, _ in notes]))
                 self._add(head, "mate")
                 for text, style in notes:
@@ -139,10 +205,5 @@ class PostGamePanel(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        path = QPainterPath()
-        path.addRoundedRect(r, 10, 10)
-        p.fillPath(path, BG)
-        p.setPen(QPen(GOLD_DARK, 1))
-        p.drawPath(path)
+        theme.paint_panel(p, QRectF(self.rect()), radius=10)
         p.end()

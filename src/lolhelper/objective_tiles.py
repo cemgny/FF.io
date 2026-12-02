@@ -9,7 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPixmap
 
-from . import winutil
+from . import theme, winutil
 from .minimap.geometry import Rect
 from .objectives import ObjectiveState, format_remaining, objective_tiles
 from .overlay import FOCUS_DELAY_MS, OverlayWindow, _native_windows, apply_capture, draw_outlined_text, move_key
@@ -32,10 +32,11 @@ REF_HEIGHT = 1440
 REF_TILE_PX = 44
 GAP = 6
 MARGIN = 4
-GOLD = QColor(200, 170, 110)
-GOLD_DARK = QColor(120, 90, 40)
-TILE_BG = QColor(12, 16, 22, 235)
-SWEEP = QColor(0, 0, 0, 160)
+GOLD = theme.GOLD
+GOLD_DARK = theme.GOLD_DEEP
+TILE_BG = theme.with_alpha(theme.INK, 236)
+SWEEP = QColor(0, 0, 0, 165)
+SOON_S = 30.0   # a timer this close to zero turns gold: time to walk there
 
 
 def tiles_origin(client: Rect, pos: list[int]) -> tuple[int, int]:
@@ -53,17 +54,22 @@ def pos_from_point(client: Rect, point: tuple[int, int]) -> list[int]:
     return [round((point[0] - (cl + cr) / 2) * 10000 / h), round((point[1] - ct) * 10000 / h)]
 
 
-def tile_size(client: Rect, configured_px: int, scale: int = 100) -> int:
+def tile_size(client: Rect, configured_px: int, scale: float = 100) -> int:
     """The configured size, or (0 = auto) the size of an ability icon at this height; times the overlay size."""
     base = configured_px if configured_px > 0 else REF_TILE_PX * (client[3] - client[1]) / REF_HEIGHT
     return max(12, round(base * scale / 100))
+
+
+def tiles_scale(settings) -> float:
+    """Overlay size times the tiles' own size (Shift + right-drag), in percent."""
+    return settings.overlay_scale * getattr(settings, "tiles_scale", 100) / 100
 
 
 def row_origin(client: Rect, settings) -> tuple[int, int, int]:
     """(x, y, tile px) of the objective tiles row at the user's overlay size. A resized row keeps its bottom edge
     (it grows upward, away from the item panel), so the saved spot means the same at every size."""
     base = tile_size(client, settings.objective_tile_px)
-    px = tile_size(client, settings.objective_tile_px, settings.overlay_scale)
+    px = tile_size(client, settings.objective_tile_px, tiles_scale(settings))
     x, y = tiles_origin(client, settings.objective_tiles_pos)
     return x, y - (px - base), px
 
@@ -195,8 +201,8 @@ class ObjectiveTiles(OverlayWindow):
         p.end()
 
     def _draw_tile(self, p: QPainter, r: QRectF, st: ObjectiveState) -> None:
-        path = QPainterPath()
-        path.addRoundedRect(r, 4, 4)
+        radius = max(4.0, r.width() * 0.14)
+        path = theme.rounded(r, radius)
         p.fillPath(path, TILE_BG)
         pix = self._icons.get(st.kind)
         if pix is not None:
@@ -216,23 +222,29 @@ class ObjectiveTiles(OverlayWindow):
             p.drawPie(big, int((90 - (1 - frac) * 360) * 16), int(-frac * 360 * 16))
             p.restore()
             text = format_remaining(st.remaining)
-            draw_outlined_text(p, text, int(r.height() * 0.34), r.center().x(), r.center().y() - r.height() * 0.17,
-                               outline_px=2, weight=QFont.Weight.Bold)
-            border = GOLD_DARK
+            soon = st.remaining <= SOON_S
+            draw_outlined_text(p, text, int(r.height() * 0.38), r.center().x(), r.center().y() - r.height() * 0.19,
+                               fill=theme.GOLD_BRIGHT if soon else QColor(255, 255, 255), outline_px=2,
+                               family=theme.NUM_FAMILY, weight=QFont.Weight.Bold)
+            border, width = (GOLD, 1.5) if soon else (theme.HAIRLINE, 1.0)
         elif st.status == "up":
             text = "UP"
-            draw_outlined_text(p, text, int(r.height() * 0.24), r.center().x(), r.bottom() - r.height() * 0.3,
-                               fill=GOLD, outline_px=2, weight=QFont.Weight.Bold)
-            border = GOLD
+            h = r.height() * 0.3   # a small gold tag on the bottom edge; the icon stays readable
+            tag = QRectF(r.center().x() - r.width() * 0.29, r.bottom() - h - r.height() * 0.07, r.width() * 0.58, h)
+            p.fillPath(theme.rounded(tag, h * 0.3), GOLD)
+            p.setFont(theme.num_font(h * 0.86, QFont.Weight.Bold, spacing=0.8))
+            p.setPen(theme.INK)
+            p.drawText(tag, Qt.AlignmentFlag.AlignCenter, text)
+            border, width = GOLD, 2.0
         else:
             p.fillPath(path, QColor(0, 0, 0, 150))
             text = "?"
             draw_outlined_text(p, text, int(r.height() * 0.4), r.center().x(), r.center().y() - r.height() * 0.2,
-                               outline_px=2, weight=QFont.Weight.Bold)
-            border = GOLD_DARK
+                               fill=theme.MUTED, outline_px=2, family=theme.NUM_FAMILY, weight=QFont.Weight.Bold)
+            border, width = theme.HAIRLINE, 1.0
         self.last_texts.append(text)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(border, 2 if st.status == "up" else 1.5))
+        p.setPen(QPen(border, width))
         p.drawPath(path)
 
 
@@ -276,7 +288,7 @@ class ObjectiveTilesController:
         self._run(work)
 
     def _place(self, client) -> None:
-        px = tile_size(client, self._s.objective_tile_px, self._s.overlay_scale)
+        px = tile_size(client, self._s.objective_tile_px, tiles_scale(self._s))
         self._tiles.place(client, self._s.objective_tiles_pos, px, lift=px - tile_size(client, self._s.objective_tile_px))
 
     def set_move_mode(self, on: bool, client) -> None:

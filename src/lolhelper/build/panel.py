@@ -9,12 +9,12 @@ from __future__ import annotations
 import html
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from ..champselect.panel import IconTile
 from ..minimap.geometry import Rect, bp_from_rect
-from .. import winutil
+from .. import theme, winutil
 from ..overlay import ALERT_FONT_FAMILY, FOCUS_DELAY_MS, _native_windows, apply_capture, load_fonts, move_key
 
 DEFAULT_BP = [8900, 2200]   # right side, upper half: away from the ability bar and the minimap
@@ -27,9 +27,11 @@ GOLD_DARK = QColor(120, 90, 40)
 def _style(k: float = 1.0) -> str:
     small, big = max(8, round(11 * k)), max(9, round(12 * k))
     return f"""
-QLabel {{ color: rgb(205,214,224); font-family: 'Segoe UI'; font-size: {small}px; }}
-QLabel#title {{ color: rgb(200,170,110); font-family: '{ALERT_FONT_FAMILY}'; font-size: {big}px; font-weight: 700; }}
+QLabel {{ color: {theme.css(theme.MUTED)}; font-family: '{theme.UI_FAMILY}'; font-size: {small}px; }}
+QLabel#title {{ color: {theme.css(theme.GOLD)}; font-family: '{ALERT_FONT_FAMILY}'; font-size: {big}px; font-weight: 700; }}
 QLabel#name {{ color: white; font-size: {big}px; font-weight: 600; }}
+QToolTip {{ background: #0b1118; color: {theme.css(theme.TEXT)}; border: 1px solid rgba(255,255,255,45); padding: 4px 6px;
+    font-family: '{theme.UI_FAMILY}'; font-size: 12px; }}
 """
 
 
@@ -49,7 +51,9 @@ class BuildRow(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(round(icon * 0.22))
-        row.addWidget(IconTile(icon, images.local(names.item_icon_url(item_id)), "", fallback=names.item_name(item_id)))
+        tile = IconTile(icon, images.local(names.item_icon_url(item_id)), "", fallback=names.item_name(item_id))
+        self.has_icon = tile.has_image   # False: still downloading; the panel rebuilds the row when it is there
+        row.addWidget(tile)
         text = QVBoxLayout()
         text.setSpacing(0)
         name = QLabel(names.item_name(item_id))
@@ -84,7 +88,7 @@ class BuildPanel(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 10)
         lay.setSpacing(6)
-        title = QLabel("NEXT ITEMS")
+        title = QLabel("Next items")
         title.setObjectName("title")
         lay.addWidget(title)
         self._rows = QVBoxLayout()
@@ -121,8 +125,8 @@ class BuildPanel(QWidget):
             self.hide()
             return
         self._last = (suggestions, names, images)
-        key = [(s.item_id, s.reason) for s in suggestions]
-        if key != [(t.item_id, t.reason) for t in self.tiles]:
+        key = [(s.item_id, s.reason, images.local(names.item_icon_url(s.item_id)) is not None) for s in suggestions]
+        if key != [(t.item_id, t.reason, t.has_icon) for t in self.tiles]:
             for t in self.tiles:
                 t.setParent(None)
                 t.deleteLater()
@@ -198,11 +202,5 @@ class BuildPanel(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
-        p.fillPath(path, BG)
-        pen = QPen(QColor(200, 170, 110) if self._move_mode else GOLD_DARK, 1,
-                   Qt.PenStyle.DashLine if self._move_mode else Qt.PenStyle.SolidLine)
-        p.setPen(pen)
-        p.drawPath(path)
+        theme.paint_panel(p, QRectF(self.rect()), radius=8, alpha=228, moving=self._move_mode)
         p.end()

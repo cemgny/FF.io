@@ -122,15 +122,6 @@ def test_import_button_disabled_without_build(qtbot):
     assert not p.import_button.isEnabled() and p.rune_tiles == []
 
 
-def test_chooser_emits_page_id(qtbot):
-    p = make(qtbot, choices=[(101, "Main"), (102, "Jungle")])
-    assert not p.import_button.isEnabled()
-    p.page_combo.setCurrentIndex(1)
-    with qtbot.waitSignal(p.page_chosen, timeout=1000) as blocker:
-        qtbot.mouseClick(p.choose_button, Qt.MouseButton.LeftButton)
-    assert blocker.args == [102]
-
-
 def test_import_click_emits(qtbot):
     p = make(qtbot)
     with qtbot.waitSignal(p.import_all, timeout=1000):

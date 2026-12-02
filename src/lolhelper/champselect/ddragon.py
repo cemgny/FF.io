@@ -280,19 +280,32 @@ class StaticData:
         name = STAT_SHARD_ICONS.get(id)
         return SHARD_IMG.format(name=name) if name else None
 
-    def ability(self, champion_key: str, slot: str) -> tuple[str, str] | None:
-        """(name, icon url) of a champion's Q/W/E/R, from its per-champion file (cached on disk)."""
+    def ability(self, champion_key: str, slot: str, fetch: bool = True) -> tuple[str, str] | None:
+        """(name, icon url) of a champion's Q/W/E/R, from its per-champion file (cached on disk).
+        `fetch=False` never touches the network (for the GUI thread)."""
         if champion_key not in self._abilities:
-            self._abilities[champion_key] = self._load_abilities(champion_key)
+            loaded = self._load_abilities(champion_key, fetch)
+            if loaded is None:
+                return None   # not remembered: a later call may find it
+            self._abilities[champion_key] = loaded
         spells = self._abilities[champion_key]
         idx = ABILITY_SLOTS.get(slot.upper())
         if not spells or idx is None or idx >= len(spells):
             return None
         return spells[idx]
 
-    def _load_abilities(self, key: str) -> list[tuple[str, str]] | None:
+    def ability_local(self, champion_key: str, slot: str) -> tuple[str, str] | None:
+        """ability() from memory or disk only."""
+        return self.ability(champion_key, slot, fetch=False)
+
+    def _load_abilities(self, key: str, fetch: bool = True) -> list[tuple[str, str]] | None:
         path = self._dir / self.version / "champion" / f"{key}.json"
-        data = path.read_bytes() if path.exists() else self._fetch(CHAMPION_URL.format(version=self.version, key=key))
+        if path.exists():
+            data = path.read_bytes()
+        elif fetch:
+            data = self._fetch(CHAMPION_URL.format(version=self.version, key=key))
+        else:
+            return None
         try:
             champ = json.loads(data)["data"][key] if data else None
         except (ValueError, KeyError, TypeError):

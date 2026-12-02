@@ -43,7 +43,8 @@ from .objective_tiles import ICON_URLS as OBJECTIVE_ICON_URLS
 from .objective_tiles import ObjectiveTiles, ObjectiveTilesController, row_origin
 from .lane.controller import LaneController
 from .dragger import TICK_MS as DRAG_TICK_MS
-from .dragger import ShiftDrag, panel_target, tiles_group_target
+from .dragger import ShiftDrag, ShiftResize, panel_target, scale_target, tiles_group_target, visible_rect
+from .hints import HintBubble, Hints
 from .quick_settings import Gear, QuickSettings, SettingsPanel, Stepper
 from .lane.dots import LaneDots
 from .lane.hud import LaneHud
@@ -183,12 +184,13 @@ def main(argv: list[str] | None = None) -> int:
     hotkeys = HotkeyManager()
 
     vision = VisionWorker(fps=settings.vision_fps)
+    minimap_overlay = MinimapOverlay()
     minimap = MinimapController(
         settings,
         IconStore(settings_path().parent / "cache" / "icons"),
         vision,
         JunglerTracker(settings.jungler_speed, settings.jungler_unknown_fraction),
-        MinimapOverlay(),
+        minimap_overlay,
         on_jungler_spotted=lambda: sound.play_kind("caution", settings.sound_enabled, settings.sound_volume),
     )
     calibration: dict[str, CalibrationWindow | None] = {"window": None}
@@ -202,8 +204,8 @@ def main(argv: list[str] | None = None) -> int:
 
     def place_champ_panel(panel) -> None:
         hwnd = winutil.find_client_window()
-        if hwnd:
-            rect = winutil.get_client_rect(hwnd)
+        rect = winutil.get_client_rect(hwnd) if hwnd else None
+        if rect:
             screen = app.screenAt(QPoint(rect[0] + 10, rect[1] + 10)) or app.primaryScreen()
         else:  # client not found: top-right corner of the main screen
             screen = app.primaryScreen()
@@ -235,7 +237,6 @@ def main(argv: list[str] | None = None) -> int:
     postgame_panel.open_report.connect(postgame.open_report)
     lcu_worker.changed.connect(postgame.on_lcu)
     champ_panel.import_all.connect(champ.on_import_all)
-    champ_panel.page_chosen.connect(champ.on_page_chosen)
     champ_panel.rune_option_chosen.connect(champ.on_rune_option)
     champ_panel.core_option_chosen.connect(champ.on_core_option)
 
@@ -326,13 +327,14 @@ def main(argv: list[str] | None = None) -> int:
         front = bool(hwnd) and winutil.foreground_window() == hwnd
         objectives.tick(session, client, now, lol_in_front=front)
         scale = settings.overlay_scale / 100
-        lane_hud.set_scale(scale)
-        build_panel.set_scale(scale)
+        lane_hud.set_scale(scale * settings.lane_hud_scale / 100)
+        build_panel.set_scale(scale * settings.build_panel_scale / 100)
         overlay.set_scale(scale)
         row = row_origin(client, settings) if client else None
         anchor = (*row, client) if row else None
         lane.on_raw(session, now, lol_in_front=front, anchor=anchor)
         lane.tick(now)
+        minimap_overlay.set_marks(lane.miss_marks(now))
         builds.tick(session, client, now, front)
         in_game = client is not None and front and session.state == "active"
         if row is not None:
@@ -401,9 +403,41 @@ def main(argv: list[str] | None = None) -> int:
         winutil.drag_input,
     )
 
+    # Shift + right-drag sideways resizes the element under the cursor, one step per stretch of travel
+    def size_client_panels() -> None:
+        for panel, percent in ((champ_panel, settings.champ_panel_scale), (postgame_panel, settings.postgame_panel_scale)):
+            panel.set_scale(percent / 100)
+            if panel.isVisible():
+                place_champ_panel(panel)
+
+    size_client_panels()
+    shift_resize = ShiftResize(
+        [scale_target("lane HUD", [lane_hud], settings, "lane_hud_scale", persist, tick_objectives),
+         scale_target("objective tiles", [tiles_window, lane_dots, gear], settings, "tiles_scale", persist, tick_objectives),
+         scale_target("build panel", [build_panel], settings, "build_panel_scale", persist, tick_objectives),
+         scale_target("champion select", [champ_panel], settings, "champ_panel_scale", persist, size_client_panels),
+         scale_target("post-game", [postgame_panel], settings, "postgame_panel_scale", persist, size_client_panels)],
+        winutil.resize_input,
+    )
+
+    # One-time intro hints beside each element the first time it is on screen
+    def hint_screen(anchor):
+        screen = app.screenAt(QPoint(anchor[0] + 4, anchor[1] + 4)) or app.primaryScreen()
+        g = screen.geometry()
+        return (g.x(), g.y(), g.x() + g.width(), g.y() + g.height())
+
+    def hint_anchor(widget):
+        return lambda: (visible_rect(widget) or [None])[0]
+
+    hints = Hints(settings, HintBubble(), {
+        "champ": hint_anchor(champ_panel), "tiles": hint_anchor(tiles_window), "dots": hint_anchor(lane_dots),
+        "lane": hint_anchor(lane_hud), "build": hint_anchor(build_panel), "gear": hint_anchor(gear),
+        "postgame": hint_anchor(postgame_panel),
+    }, hint_screen, persist)
+
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
                       on_move_objectives=move_objectives, on_move_build_panel=move_build_panel,
-                      on_last_report=postgame.open_last_report)
+                      on_last_report=postgame.open_last_report, on_reset_hints=hints.reset)
     tiles_window.finish_requested.connect(lambda: tray.move_objectives_action.setChecked(False))
     def set_overlay_scale(value: float) -> None:
         settings.overlay_scale = int(value)
@@ -419,7 +453,7 @@ def main(argv: list[str] | None = None) -> int:
                 OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP, "{}%"),
         Stepper("MISS after", lambda: settings.miss_unseen_s, set_miss_time,
                 MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP, "{} s"),
-    ])
+    ], groups=tray.panel_groups)
     build_panel.finish_requested.connect(lambda: tray.move_build_action.setChecked(False))
 
     def toggle_cursor_lock() -> None:
@@ -478,6 +512,8 @@ def main(argv: list[str] | None = None) -> int:
     objectives_timer.timeout.connect(tick_objectives)
     objectives_timer.start(OBJECTIVES_TICK_MS)
     drag_timer.timeout.connect(shift_drag.tick)
+    drag_timer.timeout.connect(shift_resize.tick)
+    objectives_timer.timeout.connect(hints.tick)
     drag_timer.timeout.connect(quick.tick)
     drag_timer.start(DRAG_TICK_MS)
 

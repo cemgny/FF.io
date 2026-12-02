@@ -29,9 +29,11 @@ class CursorLock:
         if self._enabled:
             hwnd = self._win.find_lol_window()
             if hwnd and self._win.foreground_window() == hwnd:
-                self._win.clip_cursor(self._win.get_client_rect(hwnd))
-                self._clipped = True
-                return
+                rect = self._win.get_client_rect(hwnd)
+                if rect:
+                    self._win.clip_cursor(rect)
+                    self._clipped = True
+                    return
         self.release()
 
     def release(self) -> None:

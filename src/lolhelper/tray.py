@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPixmap
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from . import overlay
+from . import overlay, theme
 
 STATUS_TEXT = {
     "waiting": "Feeder.io – Waiting for a game",
@@ -18,15 +18,25 @@ STATUS_TEXT = {
 
 
 def _icon() -> QIcon:
-    pm = QPixmap(32, 32)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setBrush(QColor(200, 155, 60))
-    p.setPen(QColor(40, 30, 10))
-    p.drawEllipse(2, 2, 28, 28)
-    p.end()
-    return QIcon(pm)
+    """A gold F on dark glass, drawn here so the app ships no image files."""
+    icon = QIcon()
+    for size in (16, 24, 32, 64):
+        pm = QPixmap(size, size)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(theme.INK)
+        p.setPen(QPen(theme.GOLD, max(1.0, size / 16)))
+        p.drawRoundedRect(QRectF(1.5, 1.5, size - 3, size - 3), size * 0.22, size * 0.22)
+        u = size / 16
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(theme.GOLD_BRIGHT)
+        p.drawRect(QRectF(5 * u, 4 * u, 2 * u, 8.5 * u))       # stem
+        p.drawRect(QRectF(5 * u, 4 * u, 6.5 * u, 2 * u))       # top arm
+        p.drawRect(QRectF(5 * u, 7.5 * u, 5 * u, 1.8 * u))     # middle arm
+        p.end()
+        icon.addPixmap(pm)
+    return icon
 
 
 SIZE_PRESETS = (80, 90, 100, 110, 125, 150)   # the gear panel steps through 60-200% in 10s
@@ -37,7 +47,8 @@ class LolTray(QSystemTrayIcon):
                  on_calibrate: Callable[[], None] | None = None,
                  on_move_objectives: Callable[[bool], None] | None = None,
                  on_move_build_panel: Callable[[bool], None] | None = None,
-                 on_last_report: Callable[[], None] | None = None):
+                 on_last_report: Callable[[], None] | None = None,
+                 on_reset_hints: Callable[[], None] | None = None):
         super().__init__(_icon())
         self._settings = settings
         self._cursor_lock = cursor_lock
@@ -51,6 +62,8 @@ class LolTray(QSystemTrayIcon):
         self.objectives_action = QAction("Objective timers", menu, checkable=True)
         self.lane_action = QAction("Lane indicators", menu, checkable=True)
         self.lane_action.toggled.connect(self._lane_toggled)
+        self.jungle_action = QAction("Jungle calls", menu, checkable=True)
+        self.jungle_action.toggled.connect(self._jungle_toggled)
         self.miss_action = QAction("Miss alerts", menu, checkable=True)
         self.dots_action = QAction("Lane status dots", menu, checkable=True)
         self.dots_action.toggled.connect(self._dots_toggled)
@@ -66,6 +79,9 @@ class LolTray(QSystemTrayIcon):
         last_report_action = QAction("Last game report", menu)
         if on_last_report is not None:
             last_report_action.triggered.connect(on_last_report)
+        hints_action = QAction("Show the intro tips again", menu)
+        if on_reset_hints is not None:
+            hints_action.triggered.connect(on_reset_hints)
         self.capture_action = QAction("Hide from screen capture", menu, checkable=True)
         self.capture_action.toggled.connect(self._capture_toggled)
         self.move_build_action = QAction("Move build panel", menu, checkable=True)
@@ -84,18 +100,12 @@ class LolTray(QSystemTrayIcon):
         if on_calibrate is not None:
             calibrate_action.triggered.connect(on_calibrate)
         quit_action.triggered.connect(on_quit)
-        menu.addAction(self.cursor_action)
-        menu.addAction(self.dragon_action)
-        menu.addAction(self.jungler_action)
-        menu.addAction(self.champ_action)
-        menu.addAction(self.sound_action)
-        menu.addAction(self.objectives_action)
-        menu.addAction(self.lane_action)
-        menu.addAction(self.miss_action)
-        menu.addAction(self.dots_action)
-        menu.addAction(self.jungler_sound_action)
-        menu.addAction(self.build_action)
-        menu.addAction(self.capture_action)
+        for i, (_title, actions) in enumerate(self.sections()):
+            if i:
+                menu.addSeparator()
+            for action in actions:
+                menu.addAction(action)
+        menu.addSeparator()
         size_menu = menu.addMenu("Overlay size")
         group = QActionGroup(size_menu)
         group.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
@@ -108,11 +118,11 @@ class LolTray(QSystemTrayIcon):
             self.size_actions.append(action)
         self._size_group = group
         menu.addSeparator()
-        menu.addAction(self.postgame_action)
         menu.addAction(last_report_action)
         menu.addAction(calibrate_action)
         menu.addAction(self.move_objectives_action)
         menu.addAction(self.move_build_action)
+        menu.addAction(hints_action)
         menu.addSeparator()
         menu.addAction(quit_action)
         self._menu = menu  # keep a reference: the tray does not own the menu
@@ -120,11 +130,27 @@ class LolTray(QSystemTrayIcon):
         self.sync()
         self.set_status("waiting")
 
+    def sections(self) -> list[tuple[str, list]]:
+        """The on/off switches grouped by what they are about: the tray menu and the in-game panel share this."""
+        return [
+            ("Alerts", [self.dragon_action, self.miss_action, self.jungler_sound_action, self.sound_action]),
+            ("On screen", [self.objectives_action, self.dots_action, self.lane_action, self.jungle_action,
+                           self.build_action, self.jungler_action]),
+            ("League client", [self.champ_action, self.postgame_action]),
+            ("System", [self.cursor_action, self.capture_action]),
+        ]
+
     def toggle_actions(self) -> list:
         """The on/off switches, in menu order, for the in-game settings panel (no move modes, no Quit)."""
-        return [self.cursor_action, self.dragon_action, self.jungler_action, self.champ_action, self.sound_action,
-                self.objectives_action, self.lane_action, self.miss_action, self.dots_action,
-                self.jungler_sound_action, self.build_action, self.postgame_action, self.capture_action]
+        return [action for _title, actions in self.sections() for action in actions]
+
+    def panel_groups(self) -> dict[int, str]:
+        """Row index -> heading for the in-game settings panel."""
+        out, at = {}, 0
+        for title, actions in self.sections():
+            out[at] = title
+            at += len(actions)
+        return out
 
     def panel_actions(self) -> list:
         """What the in-game settings panel lists: the switches, then the calibration button."""
@@ -140,6 +166,7 @@ class LolTray(QSystemTrayIcon):
             (self.sound_action, self._settings.sound_enabled),
             (self.objectives_action, self._settings.objective_tiles_enabled),
             (self.lane_action, self._settings.lane_hud_enabled),
+            (self.jungle_action, self._settings.jungle_calls_enabled),
             (self.miss_action, self._settings.miss_alerts_enabled),
             (self.dots_action, self._settings.lane_dots_enabled),
             (self.jungler_sound_action, self._settings.jungler_sound_enabled),
@@ -190,6 +217,10 @@ class LolTray(QSystemTrayIcon):
         self._settings.jungler_sound_enabled = checked
         self._on_change()
 
+    def _jungle_toggled(self, checked: bool) -> None:
+        self._settings.jungle_calls_enabled = checked
+        self._on_change()
+
     def _lane_toggled(self, checked: bool) -> None:
         self._settings.lane_hud_enabled = checked
         self._on_change()
@@ -220,9 +251,10 @@ class LolTray(QSystemTrayIcon):
 
 
 def build_tray(app, settings, cursor_lock, on_quit, on_change=lambda: None, on_calibrate=None,
-               on_move_objectives=None, on_move_build_panel=None, on_last_report=None) -> LolTray:
+               on_move_objectives=None, on_move_build_panel=None, on_last_report=None,
+               on_reset_hints=None) -> LolTray:
     tray = LolTray(settings, cursor_lock, on_quit, on_change, on_calibrate, on_move_objectives, on_move_build_panel,
-                   on_last_report)
+                   on_last_report, on_reset_hints)
     tray.setParent(app)
     tray.show()
     return tray

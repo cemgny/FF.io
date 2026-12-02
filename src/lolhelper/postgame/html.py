@@ -14,27 +14,50 @@ OBJECTIVE_TITLE = {"dragon": "Dragon", "elder": "Elder Dragon", "baron": "Baron"
 MAP_MAX = 14870.0
 
 CSS = """
-:root { --bg:#0b0f14; --panel:#121820; --line:#2a3340; --text:#dfe4ea; --muted:#8c96a0; --gold:#c8aa6e;
-        --good:#5acd78; --bad:#eb5f50; --blue:#4f9bd9; }
-* { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--text);
-  font:14px/1.45 "Segoe UI", system-ui, sans-serif; } main { max-width:1000px; margin:0 auto; padding:24px 16px 48px; }
-h1 { margin:0; font-size:28px; letter-spacing:1px; } h2 { margin:28px 0 10px; font-size:13px; letter-spacing:2px;
-  color:var(--gold); text-transform:uppercase; } .win { color:var(--good); } .loss { color:var(--bad); }
-header { display:flex; gap:16px; align-items:center; } header img { width:72px; height:72px; border-radius:8px;
-  border:2px solid var(--gold); } .sub { color:var(--muted); }
-.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
-.tile { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
-.tile b { display:block; font-size:20px; } .tile span { color:var(--muted); font-size:12px; }
-.cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:700px) { .cols { grid-template-columns:1fr; } }
-.box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
-ul { margin:0; padding-left:18px; } li { margin:4px 0; } .pos { color:var(--good); } .neg { color:var(--bad); }
-table { width:100%; border-collapse:collapse; } td, th { padding:5px 8px; border-bottom:1px solid var(--line);
-  text-align:left; } th { color:var(--muted); font-weight:600; font-size:12px; } td.n { text-align:right; }
-svg text { fill:var(--muted); font-size:11px; } .chart { width:100%; height:auto; }
-.player { border-top:1px solid var(--line); margin-top:24px; padding-top:16px; } a { color:var(--text); text-decoration:none; } a:hover { color:var(--gold); } .mapbox { max-width:520px; } .game h1 { font-size:30px; }
-header .back { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; } header .back:hover { color:var(--gold); }
-.ours { color:var(--blue); } .theirs { color:var(--bad); } .icon { width:22px; height:22px; border-radius:4px;
-  vertical-align:middle; margin-right:6px; }
+:root { --bg:#070b10; --panel:#0f161f; --raised:#172029; --line:rgba(255,255,255,.09); --text:#e6ebf0;
+        --muted:#8c98a5; --faint:#5c6774; --gold:#c8aa6e; --gold-hi:#f0e6d2; --good:#48cd82; --bad:#e8584c;
+        --blue:#68a4ec; --warn:#f0a63c;
+        --ui:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; --num:"Bahnschrift","Segoe UI",sans-serif;
+        --display:"Cinzel","Palatino Linotype","Book Antiqua",serif; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 var(--ui);
+  background-image:radial-gradient(1200px 500px at 50% -120px, rgba(200,170,110,.10), transparent 70%); }
+main { max-width:1040px; margin:0 auto; padding:32px 20px 64px; }
+h1 { margin:0; font-size:26px; font-weight:600; }
+h2 { margin:32px 0 10px; font-size:13px; font-weight:600; color:var(--muted); }
+.box h2 { margin:0 0 8px; }
+.win { color:var(--good); } .loss { color:var(--bad); } .sub { color:var(--muted); font-size:13px; }
+.game { padding:4px 0 22px; border-bottom:1px solid var(--line); margin-bottom:22px; }
+.game h1 { font:700 44px/1.1 var(--display); letter-spacing:2px; }
+.game .sub { margin-top:6px; font-size:14px; }
+header { display:flex; gap:16px; align-items:center; margin-bottom:16px; }
+header img { width:64px; height:64px; border-radius:10px; border:1px solid var(--gold); }
+header .back { margin-left:auto; color:var(--muted); font-size:12px; white-space:nowrap; padding:6px 10px;
+  border:1px solid var(--line); border-radius:6px; } header .back:hover { color:var(--gold-hi); border-color:var(--gold); }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+.tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+.tile b { display:block; font:600 26px/1.15 var(--num); margin:2px 0; } .tile span { color:var(--muted); font-size:12px; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:760px) { .cols { grid-template-columns:1fr; } .game h1 { font-size:34px; } }
+.box { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+ul { margin:0; padding:0; list-style:none; }
+li { margin:6px 0; padding-left:12px; border-left:2px solid var(--line); }
+.went li { border-left-color:var(--good); } .work li { border-left-color:var(--warn); }
+.pos { color:var(--good); } .neg { color:var(--bad); }
+table { width:100%; border-collapse:collapse; }
+td, th { padding:7px 8px; border-bottom:1px solid var(--line); text-align:left; }
+tr:last-child td { border-bottom:0; }
+th { color:var(--faint); font-weight:600; font-size:11px; }
+td.n, th.n { text-align:right; font-family:var(--num); font-size:15px; } th.n { font-family:var(--ui); font-size:11px; }
+.teamrow:hover td { background:var(--raised); } .teamrow a { font-weight:600; }
+.dmg { display:block; height:3px; border-radius:2px; background:var(--gold); margin:3px 0 0 auto; opacity:.8; }
+svg text { fill:var(--muted); font:11px var(--num); } .chart { width:100%; height:auto; display:block; }
+.player { border-top:1px solid var(--line); margin-top:28px; padding-top:22px; }
+a { color:var(--text); text-decoration:none; } a:hover { color:var(--gold-hi); }
+a:focus-visible { outline:2px solid var(--gold); outline-offset:2px; border-radius:4px; }
+.mapbox { max-width:520px; } .mapbox svg { border-radius:6px; } .mapbox .sub { margin-top:8px; }
+.ours { color:var(--blue); } .theirs { color:var(--bad); }
+.icon { width:24px; height:24px; border-radius:5px; vertical-align:middle; margin-right:8px; }
 """
 
 
@@ -60,27 +83,41 @@ def _icon(info, cid: int) -> str:
     return f'<img class="icon" src="{escape(url)}" alt="">' if url else ""
 
 
+def _objective_label(o) -> str:
+    title = OBJECTIVE_TITLE.get(o.kind, o.kind)
+    detail = "" if o.kind == "elder" else o.detail   # the elder's detail is "Elder" again
+    return f"{title} {detail}".strip()
+
+
 def _gold_chart(r: MatchReport) -> str:
     vals = r.team_gold_diff or [0]
-    w, h, pad = 720, 220, 24
-    top = max(1000, max(abs(v) for v in vals))
+    w, h, pad = 720, 230, 26
+    top = max(1000, -(-max(abs(v) for v in vals) // 1000) * 1000)   # rounded up, so the axis label is exact
     step = (w - 2 * pad) / max(1, len(vals) - 1)
-    y = lambda v: h / 2 - (v / top) * (h / 2 - pad)  # noqa: E731
+    mid = h / 2
+    y = lambda v: mid - (v / top) * (mid - pad)  # noqa: E731
     pts = " ".join(f"{pad + i * step:.1f},{y(v):.1f}" for i, v in enumerate(vals))
+    area = f"{pad:.1f},{mid:.1f} {pts} {pad + (len(vals) - 1) * step:.1f},{mid:.1f}"
     marks = []
     for o in r.objectives:
         if o.kind in ("tower", "inhibitor"):
             continue
         x = pad + (o.time / 60) * step
         colour = "var(--blue)" if o.ours else "var(--bad)"
-        label = f"{_clock(o.time)} {OBJECTIVE_TITLE.get(o.kind, o.kind)} {o.detail}".strip()
-        marks.append(f'<circle cx="{x:.1f}" cy="{h - 8}" r="5" fill="{colour}"><title>{escape(label)}</title></circle>')
-    ticks = "".join(f'<text x="{pad + m * step:.1f}" y="{h / 2 + 14:.0f}">{m}\'</text>'
-                    for m in range(0, len(vals), 5))
+        label = f"{_clock(o.time)} {_objective_label(o)}"
+        marks.append(f'<circle cx="{x:.1f}" cy="{h - 9}" r="5" fill="{colour}"><title>{escape(label)}</title></circle>')
+    ticks = "".join(f'<text x="{pad + m * step:.1f}" y="{mid + 14:.0f}">{m}\'</text>'
+                    for m in range(5, len(vals), 5))
     return (f'<svg class="chart" viewBox="0 0 {w} {h}" role="img" aria-label="Team gold difference">'
-            f'<line x1="{pad}" x2="{w - pad}" y1="{h / 2}" y2="{h / 2}" stroke="#2a3340"/>'
-            f'<text x="{pad}" y="14">+{top // 1000:.0f}k</text><text x="{pad}" y="{h - 18}">-{top // 1000:.0f}k</text>'
-            f'{ticks}<polyline class="gold" fill="none" stroke="var(--gold)" stroke-width="2.5" points="{pts}"/>'
+            f'<defs><clipPath id="up"><rect width="{w}" height="{mid}"/></clipPath>'
+            f'<clipPath id="down"><rect y="{mid}" width="{w}" height="{mid}"/></clipPath></defs>'
+            f'<polygon points="{area}" fill="var(--blue)" opacity=".18" clip-path="url(#up)"/>'
+            f'<polygon points="{area}" fill="var(--bad)" opacity=".18" clip-path="url(#down)"/>'
+            f'<line x1="{pad}" x2="{w - pad}" y1="{mid}" y2="{mid}" stroke="rgba(255,255,255,.18)"/>'
+            f'<text x="{pad}" y="14">+{top / 1000:.0f}k your team</text>'
+            f'<text x="{pad}" y="{h - 22}">-{top / 1000:.0f}k</text>'
+            f'{ticks}<polyline class="gold" fill="none" stroke="var(--gold)" stroke-width="2.5" '
+            f'stroke-linejoin="round" points="{pts}"/>'
             f'{"".join(marks)}</svg>')
 
 
@@ -132,12 +169,12 @@ def _player_section(r: MatchReport, info) -> str:
             f"<td class='n'>{_signed(d.xp)}</td><td class='n'>{_signed(d.level)}</td></tr>"
             for label, d in (("10:00", r.at10), ("15:00", r.at15)) if d)
         versus = (f"<h2>Against the lane opponent</h2><div class='box'>{_icon(info, r.opponent.champion_id)}"
-                  f"{escape(_name(info, r.opponent.champion_id))}<table><tr><th>Time</th><th>Gold</th><th>CS</th>"
-                  f"<th>XP</th><th>Level</th></tr>{rows}</table></div>")
+                  f"{escape(_name(info, r.opponent.champion_id))}<table><tr><th>Time</th><th class='n'>Gold</th><th class='n'>CS</th>"
+                  f"<th class='n'>XP</th><th class='n'>Level</th></tr>{rows}</table></div>")
     praise = "".join(f"<li>{escape(t)}</li>" for t in r.praise) or "<li class='sub'>Nothing stood out this time</li>"
     tips = "".join(f"<li>{escape(t)}</li>" for t in r.tips) or "<li class='sub'>Nothing to fix this time</li>"
-    notes = (f"<div class='cols'><div class='box'><h2>What went well</h2><ul>{praise}</ul></div>"
-             f"<div class='box'><h2>What to work on</h2><ul>{tips}</ul></div></div>")
+    notes = (f"<h2>Notes</h2><div class='cols'><div class='box went'><h2>What went well</h2><ul>{praise}</ul></div>"
+             f"<div class='box work'><h2>What to work on</h2><ul>{tips}</ul></div></div>")
     jungle = ""
     if r.jungle:
         jg = r.jungle
@@ -165,20 +202,24 @@ def render_html(r: MatchReport, info, players: dict | None = None) -> str:
     top = (f"<div class='game'><h1>{result}</h1><div class='sub'>{escape(champ)} · {escape(role)} · {escape(queue)}"
            f" · {_clock(r.duration_s)} · {escape(r.created[:10])}</div></div>")
     objective_rows = "".join(
-        f"<tr><td>{_clock(o.time)}</td><td>{escape(OBJECTIVE_TITLE.get(o.kind, o.kind))} {escape(o.detail)}</td>"
+        f"<tr><td class='n'>{_clock(o.time)}</td><td>{escape(_objective_label(o))}</td>"
         f"<td class='{'ours' if o.ours else 'theirs'}'>{'Your team' if o.ours else 'Enemy'}</td>"
-        f"<td>{'✔ you' if o.involved else ''}</td></tr>" for o in r.objectives)
+        f"<td class='sub'>{'you took part' if o.involved else ''}</td></tr>" for o in r.objectives)
+
+    most = max([ln.damage for ln in r.allies + r.enemies] or [1]) or 1
 
     def team(lines, title):
         body = "".join(
-            f'<tr><td><a href="#p{ln.participant_id}">{_icon(info, ln.champion_id)}'
+            f'<tr class="teamrow"><td><a href="#p{ln.participant_id}">{_icon(info, ln.champion_id)}'
             f"{escape(_name(info, ln.champion_id))}</a>"
             f"<div class='sub'>{escape(players[ln.participant_id].name) if ln.participant_id in players else ''}</div></td>"
             f"<td>{escape(ROLE_TITLE.get(ln.role, ln.role.title()))}</td><td class='n'>{ln.kills}/{ln.deaths}/{ln.assists}</td>"
-            f"<td class='n'>{ln.cs}</td><td class='n'>{ln.damage / 1000:.1f}k</td><td class='n'>{ln.vision}</td></tr>"
+            f"<td class='n'>{ln.cs}</td><td class='n'>{ln.damage / 1000:.1f}k"
+            f"<span class='dmg' style='width:{max(4, round(ln.damage / most * 100))}%'></span></td>"
+            f"<td class='n'>{ln.vision}</td></tr>"
             for ln in lines)
-        return (f"<div class='box'><h2>{title}</h2><table><tr><th>Champion (click for details)</th><th>Role</th>"
-                f"<th>KDA</th><th>CS</th><th>Damage</th><th>Vision</th></tr>{body}</table></div>")
+        return (f"<div class='box'><h2>{title}</h2><table><tr><th>Champion · click for their notes</th><th>Role</th>"
+                f"<th class='n'>KDA</th><th class='n'>CS</th><th class='n'>Damage</th><th class='n'>Vision</th></tr>{body}</table></div>")
 
     sections = "".join(_player_section(players[pid], info) for pid in sorted(players))
     default = (f".player {{ display:none; }} .player:target {{ display:block; }} "

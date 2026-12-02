@@ -10,6 +10,7 @@ from __future__ import annotations
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 
+from .. import theme
 from ..objective_tiles import GAP as TILE_GAP
 from ..objective_tiles import MARGIN, TILE_BG
 from ..overlay import OverlayWindow
@@ -19,19 +20,19 @@ WAVE_ROLES = ("TOP", "MID", "BOT")
 LEAD_ROLES = ("TOP", "JNG", "MID", "BOT")
 LEAD_GOLD_EVEN = 100     # below this, show "="
 LEAD_GOLD_COLOUR = 300   # from this on, green / red
-AHEAD = QColor(90, 205, 120)
-BEHIND = QColor(235, 95, 80)
-EVEN = QColor(150, 156, 166)
+AHEAD = theme.GOOD
+BEHIND = theme.BAD
+EVEN = theme.MUTED
 COLOURS = {
-    "ok": QColor(80, 200, 110),     # in their lane (the jungler: seen recently)
-    "miss": QColor(240, 150, 40),   # missing
-    "dead": QColor(225, 60, 50),
-    "none": QColor(105, 110, 120),  # not seen yet / no fresh minimap frames
+    "ok": QColor(72, 205, 130),     # in their lane (the jungler: seen recently)
+    "miss": QColor(240, 160, 50),   # missing
+    "dead": QColor(228, 70, 60),
+    "none": QColor(92, 100, 112),   # not seen yet / no fresh minimap frames
 }
-LABEL = QColor(200, 204, 210)
-BORDER = QColor(120, 90, 40)
+LABEL = QColor(190, 198, 208)
+BORDER = theme.GOLD_DEEP
 GOLD = QColor(236, 196, 92)
-TRACK = QColor(70, 76, 86)
+TRACK = QColor(62, 70, 82)
 TICK = QColor(245, 245, 245)
 SIDE_GAP = 4
 
@@ -125,29 +126,36 @@ class LaneDots(OverlayWindow):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(self.rect()).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN), 4, 4)
+        body = QRectF(self.rect()).adjusted(MARGIN, MARGIN, -MARGIN, -MARGIN)
+        path = theme.rounded(body, max(4.0, self._px * 0.14))
         p.fillPath(path, TILE_BG)
-        p.setPen(QPen(BORDER, 1.5))
+        p.setPen(QPen(theme.HAIRLINE, 1))
         p.drawPath(path)
-        radius = max(3.5, self._px * 0.12)
+        radius = max(3.5, self._px * 0.115)
         for i, (label, status) in enumerate(self._states):
             col = self.column_rect(i)
             gank = label in self._gank
-            font = QFont("Segoe UI", weight=QFont.Weight.Bold)
-            font.setPixelSize(max(7, round(self._px * (0.18 if gank else 0.24))))
-            p.setFont(font)
+            if i and not gank and self._states[i - 1][0] not in self._gank:   # a quiet divider between roles
+                p.setPen(QPen(theme.HAIRLINE, 1))
+                p.drawLine(QPointF(col.left(), col.top() + self._px * 0.2), QPointF(col.left(), col.bottom() - self._px * 0.2))
             if gank:
-                p.setBrush(Qt.BrushStyle.NoBrush)
+                frame = col.adjusted(1, 1, -1, -1)
+                p.setBrush(theme.with_alpha(GOLD, 38))
                 p.setPen(QPen(GOLD, 2))
-                p.drawRoundedRect(col.adjusted(1, 1, -1, -1), 3, 3)
+                p.drawRoundedRect(frame, 3, 3)
+            p.setFont(theme.num_font(self._px * (0.2 if gank else 0.23), QFont.Weight.Bold, spacing=0.4))
             p.setPen(GOLD if gank else LABEL)
             p.drawText(QRectF(col.left(), MARGIN + self._px * 0.06, self._head_w(i), self._px * 0.34),
                        Qt.AlignmentFlag.AlignCenter, "GANK" if gank else label)
             colour = COLOURS.get(status, COLOURS["none"])
+            centre = self.dot_center(i)
+            if status in ("miss", "dead"):   # the two states worth a glance get a halo
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(theme.with_alpha(colour, 70))
+                p.drawEllipse(centre, radius * 1.7, radius * 1.7)
             p.setPen(QPen(colour.darker(170), 1.2))
             p.setBrush(colour)
-            p.drawEllipse(self.dot_center(i), radius, radius)
+            p.drawEllipse(centre, radius, radius)
             lead = self._leads.get(label)
             if lead is not None and label in self.lead_texts:
                 self._draw_lead(p, i, lead, self.lead_texts[label])
@@ -167,9 +175,7 @@ class LaneDots(OverlayWindow):
         col = self.column_rect(i)
         x = col.left() + self._head_w(i) - 2
         w = col.right() - x - 2
-        font = QFont("Segoe UI", weight=QFont.Weight.Bold)
-        font.setPixelSize(max(7, round(self._px * 0.2)))
-        p.setFont(font)
+        p.setFont(theme.num_font(self._px * 0.215, QFont.Weight.DemiBold))
         cy, line = self.dot_center(i).y(), self._px * 0.26
         levels, gold = texts
         p.setPen(_tone(lead.levels, 0.5))

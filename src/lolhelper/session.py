@@ -36,7 +36,10 @@ class GameSession:
 
     def on_raw(self, raw: dict | None, now: float | None = None) -> list[Alert]:
         now = time.monotonic() if now is None else now
-        snap = parse_snapshot(raw) if raw is not None else None
+        try:
+            snap = parse_snapshot(raw) if raw is not None else None
+        except (TypeError, ValueError, AttributeError, KeyError):   # half-written data while the game loads
+            snap = None
         if snap is None:
             self._misses += 1
             if self.state != "active" or self._misses >= MISSES_BEFORE_RESET:

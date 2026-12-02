@@ -21,6 +21,8 @@ END_PHASES = frozenset({"PreEndOfGame", "WaitingForStats", "EndOfGame"})
 GAME_PHASES = frozenset({"GameStart", "InProgress"})
 NEXT_GAME_PHASES = frozenset({"Lobby", "Matchmaking", "ReadyCheck", "ChampSelect", "GameStart", "InProgress"})
 HISTORY = "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=1"
+SUMMONERS_RIFT = 11
+START_SLACK_MS = 5 * 60 * 1000   # a game is created a little before the client says it started
 POLL_S = 5.0            # the finished game takes a few seconds to reach the match history
 WAIT_S = 120.0
 
@@ -47,6 +49,7 @@ class PostGameController(QObject):
         self._sleep = sleep
         self._baseline: int | None = None   # newest game in the history while this one was played
         self._awaiting = False              # a game was seen running: report it when it ends
+        self._started_ms = 0                # wall clock when it was first seen running
         self._path: Path | None = None
         self._ready.connect(self._on_ready)
 
@@ -56,32 +59,47 @@ class PostGameController(QObject):
             self._panel.hide()
         if phase in GAME_PHASES and not self._awaiting:
             self._awaiting = True
+            self._baseline = None               # never judge this game by the one before it
+            self._started_ms = int(time.time() * 1000)
             self._run(self._note_baseline)
         elif phase in END_PHASES and self._awaiting:
             self._awaiting = False
             if self._s.postgame_report_enabled:
-                baseline = self._baseline
-                self._run(lambda: self._report_game(baseline))
+                baseline, started = self._baseline, self._started_ms
+                self._run(lambda: self._report_game(baseline, started))
+        elif phase in ("Lobby", "Matchmaking", "ReadyCheck", "ChampSelect") and self._awaiting:
+            self._awaiting = False              # the game ended without an end screen (crash, remake, dodge)
 
-    def _newest_game(self) -> int | None:
+    def _newest(self) -> tuple[int, int] | None:
+        """(game id, creation time in ms; 0 when unknown) of the newest game in the match history."""
         status, body = self._lcu.get(HISTORY)
         try:
-            return int(body["games"]["games"][0]["gameId"]) if status == 200 else None
-        except (KeyError, IndexError, TypeError, ValueError):
+            game = body["games"]["games"][0] if status == 200 else None
+            return (int(game["gameId"]), int(game.get("gameCreation") or 0)) if game else None
+        except (KeyError, IndexError, TypeError, ValueError, AttributeError):
             return None
+
+    def _newest_game(self) -> int | None:
+        newest = self._newest()
+        return newest[0] if newest else None
 
     def _note_baseline(self) -> None:
         self._baseline = self._newest_game()
 
-    def _report_game(self, baseline: int | None) -> None:
+    def _report_game(self, baseline: int | None, started_ms: int = 0) -> None:
         try:
             status, me = self._lcu.get("/lol-summoner/v1/current-summoner")
             puuid = me.get("puuid") if status == 200 and isinstance(me, dict) else None
             game_id = None
             for _ in range(int(WAIT_S / POLL_S) + 1):
-                newest = self._newest_game()
-                if newest is not None and newest != baseline:
-                    game_id = newest
+                newest = self._newest()
+                # Without a baseline (the history could not be read at game start) the newest entry may still
+                # be the game before this one: then only a game created around this one's start counts.
+                fresh = newest is not None and newest[0] != baseline and (
+                    baseline is not None or not newest[1] or not started_ms
+                    or newest[1] >= started_ms - START_SLACK_MS)
+                if fresh:
+                    game_id = newest[0]
                     break
                 self._sleep(POLL_S)
             if game_id is None or puuid is None:
@@ -91,6 +109,9 @@ class PostGameController(QObject):
             t_status, timeline = self._lcu.get(f"/lol-match-history/v1/game-timelines/{game_id}")
             if g_status != 200 or t_status != 200 or not isinstance(game, dict) or not isinstance(timeline, dict):
                 log.info("post-game: no details for game %s", game_id)
+                return
+            if game.get("mapId", SUMMONERS_RIFT) != SUMMONERS_RIFT:
+                log.info("post-game: no report for map %s (the notes are written for Summoner's Rift)", game.get("mapId"))
                 return
             info = self._info_factory()
             players = build_all(game, timeline, info)           # everyone's report: the group reviews together

@@ -16,6 +16,9 @@ def _start_thread(fn) -> None:
     threading.Thread(target=fn, name="build-profile", daemon=True).start()
 
 
+BASE_RETRY_S = 30.0
+
+
 class BuildController(QObject):
     _build_ready = Signal(object)
 
@@ -33,6 +36,8 @@ class BuildController(QObject):
         self._run = run_async
         self._rules = rules or load_rules(RULES_FILE)
         self._key: str | None = None
+        self._retry_at: float | None = None   # when to ask again for a base build that failed to load
+        self._now = 0.0
         self._base = None
         self._inputs = None
         self._suggestions: list = []
@@ -44,6 +49,7 @@ class BuildController(QObject):
         if key == self._key:
             self._base = build
             self._inputs = None  # recompute with the base build
+            self._retry_at = self._now + BASE_RETRY_S if build is None else None
 
     def _hide(self) -> None:
         self._panel.set_suggestions([], self._static, self._images)
@@ -65,7 +71,12 @@ class BuildController(QObject):
         snap = session.snapshot
         me = snap.active_player if snap else None
         in_game = self._s.build_panel_enabled and session.state == "active" and snap is not None and me is not None
+        self._now = now
+        if session.state != "active" and self._key is not None:
+            self._key, self._base, self._inputs, self._retry_at = None, None, None, None   # next game: load again
         if in_game:
+            if self._base is None and self._retry_at is not None and now >= self._retry_at:
+                self._key, self._retry_at = None, None
             self._update(snap, me)  # always, also in move mode: it must follow a new champion and new items
         if self._move_mode:  # the user is dragging it into place: keep it up, whatever has focus
             self._panel.set_suggestions(self._suggestions, self._static, self._images)

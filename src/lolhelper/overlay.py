@@ -5,8 +5,9 @@ from __future__ import annotations
 import weakref
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QLinearGradient, QPainter,
+                           QPainterPath, QPen)
 from PySide6.QtWidgets import QWidget
 
 from . import winutil
@@ -162,7 +163,31 @@ class AlertOverlay(OverlayWindow):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         scale = COUNTDOWN_SCALE if self._kind == "countdown" else 1.0
         size = max(12, int(self.height() * FONT_HEIGHT * scale * getattr(self, "_user_scale", 1.0)))
+        self._draw_band(painter, size)
         draw_outlined_text(painter, self._text, size, self.width() / 2, self.height() * TEXT_Y,
                            fill=LEAGUE_GOLD, outline_px=ALERT_OUTLINE_PX,
                            family=ALERT_FONT_FAMILY, weight=QFont.Weight.Bold)
         painter.end()
+
+    def _draw_band(self, painter: QPainter, size: int) -> None:
+        """A dark band that fades out sideways, with a gold hairline above and below: the text stays readable
+        over bright fights without a box around it."""
+        font = QFont(ALERT_FONT_FAMILY, weight=QFont.Weight.Bold)
+        font.setPixelSize(size)
+        text_w = QFontMetricsF(font).horizontalAdvance(self._text or "")
+        half = min(self.width() / 2, text_w / 2 + size * 3.0)
+        top, h = self.height() * TEXT_Y - size * 0.3, size * 1.45
+        cx = self.width() / 2
+        for colour, y, thickness in ((LEAGUE_DARK, top, h), (QColor(200, 170, 110), top, 1.0),
+                                     (QColor(200, 170, 110), top + h - 1.0, 1.0)):
+            peak = 150 if thickness > 1.0 else 170
+            fade = QLinearGradient(cx - half, 0, cx + half, 0)
+            edge = QColor(colour)
+            edge.setAlpha(0)
+            mid = QColor(colour)
+            mid.setAlpha(peak)
+            fade.setColorAt(0.0, edge)
+            fade.setColorAt(0.3, mid)
+            fade.setColorAt(0.7, mid)
+            fade.setColorAt(1.0, edge)
+            painter.fillRect(QRectF(cx - half, y, 2 * half, thickness), fade)

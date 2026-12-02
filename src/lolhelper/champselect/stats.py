@@ -143,7 +143,9 @@ class StatsService:
     def _champion_list(self) -> list:
         if self._list is None:
             data, _ = self._get("list.json", f"{API}?tier={self._tier}")
-            self._list = data if isinstance(data, list) else []
+            if not isinstance(data, list) or not data:
+                return []   # not remembered: the next call tries again
+            self._list = data
         return self._list
 
     def build(self, champion_id: int, position: str) -> Build | None:
