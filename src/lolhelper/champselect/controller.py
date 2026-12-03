@@ -94,6 +94,10 @@ class ChampSelectController(QObject):
             self._computing = True
         self._run(self._build_views)
 
+    def _champion_key(self, champion_id: int) -> str:
+        champion = getattr(self._static, "champion", lambda _id: None)(champion_id)
+        return champion.key if champion else ""
+
     def _build_views(self) -> None:
         while True:
             with self._job_lock:
@@ -101,7 +105,7 @@ class ChampSelectController(QObject):
             try:
                 stats = self._stats_for_patch()
                 view = build_view(state, stats, getattr(self._static, "champion_profile", None),
-                                  self._pool() if state.banning else ())
+                                  self._pool() if state.banning else (), self._champion_key)
             except Exception:  # noqa: BLE001 - bad data must not kill the panel
                 log.exception("champion select view failed")
                 with self._job_lock:

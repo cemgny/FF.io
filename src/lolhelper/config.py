@@ -55,6 +55,9 @@ class Settings:
     lane_hud_enabled: bool = True
     objective_calls_enabled: bool = True    # "5v3 · 24s · TAKE BARON", "DRAGON FREE · JUNGLER TOP"
     power_spike_alerts_enabled: bool = True # "ZED HIT 6", "DRAVEN: BLOODTHIRSTER"
+    benchmark_enabled: bool = True      # 10:00 and 20:00: CS against a rank target, my average, my opponent
+    jungle_route_enabled: bool = True   # the jungler's first clear as 1-2-3 on the minimap, until 3:30
+    jungle_route_start: str = "blue"    # "blue" or "red": the buff the clear starts at
     jungle_calls_enabled: bool = True   # for the jungler: where the enemy jungler is and what that leaves open
     miss_alerts_enabled: bool = True
     lane_dots_enabled: bool = True
@@ -68,8 +71,20 @@ class Settings:
     minimap_mirror_enabled: bool = False   # a live copy of the minimap, placed and sized like any element
     minimap_mirror_bp: list[int] = field(default_factory=list)   # top-left in 1/10000 of the client
     minimap_mirror_scale: int = 100        # percent of the real minimap's size
+    feed_bp: list[int] = field(default_factory=list)   # the top-left news feed (power spikes, vision reminders)
+    feed_scale: int = 100
+    vision_reminders_enabled: bool = True   # "Dragon in 1:15 · no control ward"
+    skill_marker_enabled: bool = True       # a frame around the ability to level next
+    skill_marker_bp: list[int] = field(default_factory=list)   # top-left of the four-ability strip
+    skill_marker_scale: int = 100
+    update_repo: str = ""                   # "owner/name" on GitHub: where new versions are published ("" = no checks)
     hints_seen: int = 0               # one bit per intro hint that was already shown (0 shows them all again)
     hide_from_capture: bool = False
+    ai_review_enabled: bool = False        # after a game, ask the signed-in Claude Code for the one thing to fix
+    ai_plan_enabled: bool = False          # in champion select, once the picks are in, ask Claude for a game plan
+    scout_enabled: bool = True             # loading screen: every player's rank, win rate and streak
+    ai_review_language: str = "Turkish"    # the language Claude writes in ("" or "English": English)
+    ai_review_model: str = "claude-opus-5-5"   # passed to `claude --model` ("" = that account's default)
     postgame_report_enabled: bool = True   # summary panel + saved page after each game   # True: screen shares / screenshots skip the overlays (the minimap marks always)
     miss_unseen_s: float = 5.0
     wave_interval_s: float = 30.0
@@ -83,7 +98,7 @@ class Settings:
 OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP = 60, 200, 10
 ELEMENT_SCALE_MIN, ELEMENT_SCALE_MAX, ELEMENT_SCALE_STEP = 50, 300, 10
 ELEMENT_SCALES = ("tiles_scale", "lane_hud_scale", "build_panel_scale", "champ_panel_scale", "postgame_panel_scale",
-                  "minimap_mirror_scale")
+                  "minimap_mirror_scale", "feed_scale", "skill_marker_scale")
 MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP = 3, 30, 1   # seconds unseen before a MISS call
 
 # Largest sensible value per numeric field.
@@ -96,6 +111,8 @@ _MAXIMUMS: dict[str, float] = {
     "objective_tile_px": 128,
     "build_panel_bp": 10000,
     "minimap_mirror_bp": 10000,
+    "feed_bp": 10000,
+    "skill_marker_bp": 10000,
     "overlay_scale": OVERLAY_SCALE_MAX,
     "miss_unseen_s": MISS_UNSEEN_MAX,
     "dragon_countdown_from": 60,
@@ -128,6 +145,8 @@ _MINIMUMS: dict[str, float] = {
     "recall_s": 1,
     "build_panel_bp": 0,
     "minimap_mirror_bp": 0,
+    "feed_bp": 0,
+    "skill_marker_bp": 0,
     "overlay_scale": OVERLAY_SCALE_MIN,
     "vision_fps": 3,   # below ~2 frames/s the jungler tracker cannot confirm a sighting
     "jungler_speed": 100,

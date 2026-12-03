@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from .dragon import Alert
 from .lane.jungle import FRESH_S, map_side
@@ -124,9 +124,28 @@ ITEMS_PER_ENEMY = 3         # the first three completed items are the spikes wor
 SPIKE_GAP_S = 2.8           # one line at a time
 
 
+@dataclass(frozen=True)
+class Spike:
+    champion_key: str
+    champion: str             # display name
+    text: str                 # "Level 6" / "Bloodthirster"
+    item_id: int | None = None
+
+    @property
+    def line(self) -> str:
+        """The one-line form: "ZED HIT 6", "DRAVEN: BLOODTHIRSTER"."""
+        name = self.champion.upper()
+        return f"{name}: {self.text.upper()}" if self.item_id else f"{name} HIT {self.text.split()[-1]}"
+
+
 def spike_lines(before: dict, players, static) -> tuple[list[str], dict]:
-    """(lines to announce, the new baseline). `before` maps champion key -> (level, big items owned)."""
-    lines: list[str] = []
+    found, after = spikes(before, players, static)
+    return [s.line for s in found], after
+
+
+def spikes(before: dict, players, static) -> tuple[list[Spike], dict]:
+    """(spikes to announce, the new baseline). `before` maps champion key -> (level, big items owned)."""
+    lines: list[Spike] = []
     after: dict = {}
     for p in players:
         big = frozenset(i for i in p.item_ids if static.item_cost(i) >= BIG_ITEM_GOLD and static.item_components(i))
@@ -134,24 +153,22 @@ def spike_lines(before: dict, players, static) -> tuple[list[str], dict]:
         old = before.get(p.champion_key)
         if old is None:
             continue    # first look at this player: nothing to compare with
-        name = p.champion.upper()
         for level in SPIKE_LEVELS:
             if old[0] < level <= p.level:
-                lines.append(f"{name} HIT {level}")
+                lines.append(Spike(p.champion_key, p.champion, f"Level {level}"))
         if len(old[1]) < ITEMS_PER_ENEMY:
             for item in sorted(big - old[1])[:ITEMS_PER_ENEMY - len(old[1])]:
-                lines.append(f"{name}: {static.item_name(item).upper()}")
+                lines.append(Spike(p.champion_key, p.champion, static.item_name(item), item))
     return lines, after
 
 
 class PowerSpikes:
-    """Watches the enemy team's levels and items; announces each spike once, one line at a time."""
+    """Watches the enemy team's levels and items; hands each spike once to `show` (the top-left feed)."""
 
-    def __init__(self, settings, static, show_alert: Callable[[Alert], None]):
-        self._s, self._static, self._show = settings, static, show_alert
+    def __init__(self, settings, static, show: Callable[[Spike], None]):
+        self._s, self._static, self._show = settings, static, show
         self._seen: dict = {}
-        self._queue: deque[str] = deque()
-        self._last_shown = -1e9
+        self._queue: deque[Spike] = deque()
 
     def tick(self, session, now: float, lol_in_front: bool) -> None:
         snap = session.snapshot if session is not None else None
@@ -160,11 +177,10 @@ class PowerSpikes:
             self._seen, self._queue = {}, deque()
             return
         enemies = [p for p in snap.players if p.team and p.team != me.team and p.champion_key]
-        lines, self._seen = spike_lines(self._seen, enemies, self._static)
+        lines, self._seen = spikes(self._seen, enemies, self._static)
         if not self._s.power_spike_alerts_enabled:
             self._queue.clear()
             return
         self._queue.extend(lines)
-        if self._queue and lol_in_front and now - self._last_shown >= SPIKE_GAP_S:
-            self._last_shown = now
-            self._show(Alert(self._queue.popleft(), "big"))
+        while self._queue and lol_in_front:     # news from while the game was in the background waits for it
+            self._show(self._queue.popleft())

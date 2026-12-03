@@ -23,6 +23,9 @@ class FakePanel:
     def place(self, client, bp, icon=36):
         self.placed.append(client)
 
+    def set_plan(self, plan):
+        self.plan = plan
+
 
 class FakeImages:
     def __init__(self):

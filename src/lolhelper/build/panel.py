@@ -30,6 +30,8 @@ def _style(k: float = 1.0) -> str:
 QLabel {{ color: {theme.css(theme.MUTED)}; font-family: '{theme.UI_FAMILY}'; font-size: {small}px; }}
 QLabel#title {{ color: {theme.css(theme.GOLD)}; font-family: '{ALERT_FONT_FAMILY}'; font-size: {big}px; font-weight: 700; }}
 QLabel#name {{ color: white; font-size: {big}px; font-weight: 600; }}
+QLabel#gold {{ color: {theme.css(theme.GOLD)}; font-size: {small}px; font-weight: 600; }}
+QLabel#ready {{ color: {theme.css(theme.GOOD)}; font-size: {small}px; font-weight: 700; }}
 QToolTip {{ background: #0b1118; color: {theme.css(theme.TEXT)}; border: 1px solid rgba(255,255,255,45); padding: 4px 6px;
     font-family: '{theme.UI_FAMILY}'; font-size: 12px; }}
 """
@@ -44,11 +46,34 @@ def item_tooltip(item_id: int, names) -> str:
     return f"<b>{name}</b> · {names.item_cost(item_id)}g<br><br>{desc}"
 
 
+def gold_text(plan, names) -> str:
+    """"Buy now · 3,300g" or "850g to go · buy Pickaxe"."""
+    if plan.missing <= 0:
+        return f"Buy now · {plan.remaining:,}g"
+    text = f"{plan.missing:,}g to go"
+    return f"{text} · buy {names.item_name(plan.next_buy)}" if plan.next_buy else text
+
+
+def plan_key(plan, names, images) -> tuple:
+    """What the row's layout depends on (not the gold figure: that is only a label)."""
+    if plan is None:
+        return ()
+    return (plan.item_id, tuple((q.item_id, q.owned, q.affordable, images.local(names.item_icon_url(q.item_id)) is not None)
+                                for q in plan.parts))
+
+
 class BuildRow(QWidget):
-    def __init__(self, item_id: int, reason: str, names, images, icon: int = ICON):
+    def __init__(self, item_id: int, reason: str, names, images, icon: int = ICON, plan=None):
         super().__init__()
         self.item_id, self.reason = item_id, reason
-        row = QHBoxLayout(self)
+        self.plan_key = plan_key(plan, names, images)
+        self.gold_label: QLabel | None = None
+        self.part_tiles: list[IconTile] = []
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(round(icon * 0.12))
+        row = QHBoxLayout()
+        outer.addLayout(row)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(round(icon * 0.22))
         tile = IconTile(icon, images.local(names.item_icon_url(item_id)), "", fallback=names.item_name(item_id))
@@ -64,6 +89,35 @@ class BuildRow(QWidget):
         text.addWidget(why)
         row.addLayout(text, 1)
         self.setToolTip(item_tooltip(item_id, names))
+        if plan is not None:
+            small = round(icon * 0.6)
+            parts = QHBoxLayout()
+            parts.setSpacing(round(icon * 0.1))
+            for q in plan.parts:      # green: owned; gold: the gold in hand buys it; grey: not yet
+                edge = theme.GOOD if q.owned else theme.GOLD if q.affordable else theme.FAINT
+                state = "owned" if q.owned else f"{q.cost:,}g" + (" · affordable" if q.affordable else "")
+                tile = IconTile(small, images.local(names.item_icon_url(q.item_id)),
+                                f"{names.item_name(q.item_id)} · {state}", border=edge,
+                                fallback=names.item_name(q.item_id))
+                self.part_tiles.append(tile)
+                parts.addWidget(tile)
+            self.gold_label = QLabel()
+            parts.addSpacing(round(icon * 0.1))
+            parts.addWidget(self.gold_label, 1)
+            outer.addLayout(parts)
+            self.set_gold(plan, names)
+
+    def set_gold(self, plan, names) -> None:
+        if self.gold_label is None:
+            return
+        name = "ready" if plan.missing <= 0 else "gold"
+        if self.gold_label.objectName() != name:
+            self.gold_label.setObjectName(name)
+            self.gold_label.style().unpolish(self.gold_label)
+            self.gold_label.style().polish(self.gold_label)
+        text = gold_text(plan, names)
+        if self.gold_label.text() != text:
+            self.gold_label.setText(text)
 
 
 class BuildPanel(QWidget):
@@ -85,6 +139,7 @@ class BuildPanel(QWidget):
         self._styled = False
         self._scale = 1.0
         self._last: tuple | None = None   # (suggestions, names, images), to rebuild the rows at a new size
+        self._plan = None                 # the way to the first suggestion (components, gold missing)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(10, 8, 10, 10)
         lay.setSpacing(6)
@@ -112,6 +167,10 @@ class BuildPanel(QWidget):
             if suggestions or self._move_mode:
                 self.set_suggestions(suggestions, names, images)
 
+    def set_plan(self, plan) -> None:
+        """Before set_suggestions: how to get to the first suggested item."""
+        self._plan = plan
+
     def place(self, client: Rect, bp: list[int], _icon: int = ICON) -> None:
         self._client = client
         if self._move_mode:
@@ -125,13 +184,16 @@ class BuildPanel(QWidget):
             self.hide()
             return
         self._last = (suggestions, names, images)
-        key = [(s.item_id, s.reason, images.local(names.item_icon_url(s.item_id)) is not None) for s in suggestions]
-        if key != [(t.item_id, t.reason, t.has_icon) for t in self.tiles]:
+        plans = [self._plan if i == 0 and self._plan is not None and self._plan.item_id == s.item_id else None
+                 for i, s in enumerate(suggestions)]
+        key = [(s.item_id, s.reason, images.local(names.item_icon_url(s.item_id)) is not None,
+                plan_key(pl, names, images)) for s, pl in zip(suggestions, plans)]
+        if key != [(t.item_id, t.reason, t.has_icon, t.plan_key) for t in self.tiles]:
             for t in self.tiles:
                 t.setParent(None)
                 t.deleteLater()
             icon = round(ICON * self._scale)
-            self.tiles = [BuildRow(s.item_id, s.reason, names, images, icon) for s in suggestions]
+            self.tiles = [BuildRow(s.item_id, s.reason, names, images, icon, pl) for s, pl in zip(suggestions, plans)]
             for t in self.tiles:
                 self._rows.addWidget(t)
                 t.show()
@@ -140,6 +202,9 @@ class BuildPanel(QWidget):
             layout.activate()
             h = layout.totalHeightForWidth(self.width())
             self.setFixedHeight(h if h > 0 else layout.totalSizeHint().height())
+        for t, pl in zip(self.tiles, plans):
+            if pl is not None:
+                t.set_gold(pl, names)
         if not self.isVisible():
             self.show()
 

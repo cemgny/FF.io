@@ -55,6 +55,8 @@ class PostGamePanel(QWidget):
         self._last: tuple | None = None   # the last show_report arguments, to draw them again at a new size
         self.praise_lines: list[str] = []
         self.tip_lines: list[str] = []
+        self.review_lines: list[str] = []
+        self.verdict_lines: list[str] = []
         self.team_lines: list[str] = []     # each teammate: name, champion, KDA and their top notes
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 12, 14, 14)
@@ -153,6 +155,25 @@ class PostGamePanel(QWidget):
         if r.opponent and r.at10:
             self._add(f"vs {name(r.opponent.champion_id)} at 10:00: {r.at10.gold:+d} gold, {r.at10.cs:+d} CS, "
                       f"{r.at10.level:+d} level", "meta")
+        self.review_lines = []
+        self.verdict_lines = []
+        if getattr(r, "verdict", None):
+            v, by_id = r.verdict, {ln.participant_id: ln for ln in r.allies + r.enemies}
+            self.verdict_lines = [v.headline] if v.headline else []
+            for pid, label in ((v.carried, "Carried"), (v.fed, "Fed")):
+                if pid in by_id:
+                    ln = by_id[pid]
+                    self.verdict_lines.append(f"{label}: {name(ln.champion_id)} {ln.kills}/{ln.deaths}/{ln.assists}")
+            self._body.addWidget(_rule())
+            self._add("Claude's verdict", "section", wrap=False)
+            for t in self.verdict_lines:
+                self._add(t, "meta")
+        if getattr(r, "review", None):
+            self.review_lines = [t for t in (r.review.fix, r.review.next_game and f"Next game: {r.review.next_game}") if t]
+            self._body.addWidget(_rule())
+            self._add("One thing to fix · Claude", "section", wrap=False)
+            for t in self.review_lines:
+                self._add(t, "work")
         self.praise_lines = list(r.praise[:SHOWN_NOTES])
         self.tip_lines = list(r.tips[:SHOWN_NOTES])
         self._body.addWidget(_rule())

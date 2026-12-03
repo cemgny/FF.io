@@ -56,6 +56,12 @@ HINTS = (
     Hint("mirror", 7, "Minimap mirror",
          "A live copy of the minimap with the jungler marks on it. It only shows the map: clicks go through to the "
          "game. " + RESIZE_TIP),
+    Hint("feed", 8, "News feed",
+         "Enemy items and levels worth knowing about, and vision reminders before an objective. Hold Shift over "
+         "this corner to move or resize it."),
+    Hint("skill", 9, "Level-up marker",
+         "The gold frame shows which ability to level next. Line it up once: hold Shift over the ability bar, then "
+         "drag the four cells onto Q W E R and right-drag to size them."),
 )
 
 

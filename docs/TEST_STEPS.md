@@ -108,16 +108,50 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       yeni görülmüşse ya da ölüyse: **DRAGON FREE · JUNGLER TOP** / **DRAGON IN 22s · JUNGLER TOP** /
       **BARON FREE · JUNGLER DEAD 20s**. Aynı çağrı 60 sn içinde tekrarlanmaz; sen ölüyken çıkmaz.
       Bak: doğru anda mı geliyor, fazla mı sık? Tepsi / ⚙ → **Objective calls**.
-- [ ] **Güç sıçraması uyarıları (yeni, v0.2.0):** rakip 6 / 11 / 16 olduğunda **ZED HIT 6**; ilk üç büyük itemini
-      (2000+ altın) tamamladığında **DRAVEN: BLOODTHIRSTER**. Sessiz, sırayla tek tek (~3 sn arayla). Oyunun ortasında
-      uygulamayı açarsan eskileri saymaz. Bak: fazla kalabalık mı (5 rakip × 3 seviye + 3 item)? Tepsi / ⚙ → **Power spikes**.
+- [ ] **Güç sıçraması akışı (yeni, v0.2.0):** ekranın **sol üst köşesinde** küçük satırlar, ortada değil. Rakip ilk üç
+      büyük itemini (2000+ altın) tamamladığında solda **item görseli**, sağında şampiyon adı + item adı (Draven /
+      Bloodthirster); 6 / 11 / 16 olduğunda şampiyon görseli + **Level 6**. Sessiz, satır ~7 sn kalır, en fazla 5 satır.
+      Oyunun ortasında uygulamayı açarsan eskileri saymaz. Bak: köşede fark ediliyor mu, oyunun kendi sol üst
+      göstergeleriyle çakışıyor mu? Tepsi / ⚙ → **Power spikes**.
 - [ ] **Şampiyon seçimi — ban önerisi (yeni, v0.2.0):** ban sıran gelmeden / gelirken panelin üstünde **Worth banning**:
       en çok oynadığın (ustalık listesi, o role uygun) şampiyonlara karşı en çok kazanan 3 şampiyon, altında onların
       kazanma oranı; fare üstüne gelince "wins 54% against your Lee Sin". Üzerine geldiğin (hover) şampiyon iki kat sayılır.
       Banını yapınca bölüm kalkar. Bansız modlarda (Swiftplay/blind) hiç çıkmaz.
 - [ ] **Şampiyon seçimi — takım notu (yeni, v0.2.0):** takımdan en az 3 seçim belliyken turuncu satır:
       "Team is all physical damage…", "Team is all magic damage…", "No front line: a tank would help".
-      CC hakkında bir şey söylemez (güvenilir veri yok). Notlar mantıklı mı?
+      Notlar mantıklı mı?
+- [ ] **Akışı taşıma / boyutlama (yeni, v0.3.0):** sol üstteki akış boşken de **Shift basılıyken fareyi o köşeye
+      getir** → örnek satır görünür. Shift + sol sürükle ile taşı, Shift + sağ tık sürükle ile büyüt/küçült. Yeri ve
+      boyutu yeniden başlatınca korunuyor mu?
+- [ ] **Sıradaki item yolu (yeni, v0.3.0):** Next items panelinde ilk itemin altında **ara itemler** (yeşil çerçeve =
+      sende var, altın = şu anki altınla alınır, gri = henüz değil) ve yanında **"2,150g to go · buy Pickaxe"**;
+      altın yetince yeşil **"Buy now · 1,200g"**. Altın arttıkça rakam canlı düşüyor mu, ara item alınca çerçeve
+      yeşile dönüyor mu, rakamlar dükkânla aynı mı?
+- [ ] **Skill sırası çerçevesi (yeni, v0.3.0):** seviye atlayıp puan boştayken, verilecek yeteneğin etrafında altın
+      çerçeve + üstünde "▲ Q". **İlk seferde hizala:** Shift basılıyken fareyi yetenek çubuğuna getir → dört kesikli
+      hücre (Q W E R) görünür; Shift + sol sürükle ile yeteneklerin üstüne oturt, Shift + sağ tık sürükle ile boyutla.
+      Puanı verince çerçeve kalkmalı; sıra op.gg'deki en çok oynanan sırayla aynı mı (şampiyon seçimindeki Q › W › E)?
+      Sırayı bozarsan kalan puanları doğru öneriyor mu? Tepsi / ⚙ → **Skill order marker**.
+      Not: istemcide skill sırası "import" diye bir şey yok; sıra build ile birlikte otomatik gelir.
+- [ ] **Görüş hatırlatmaları (yeni, v0.3.0):** objektif çıkmadan ~75 sn önce sol üst akışta kontrol wardı görseliyle
+      **"Dragon in 1:10"** + çantanda kontrol wardı varsa "Place your control ward at the pit", yoksa "No control
+      ward: buy one and sweep the pit". 5:00'ten sonra kontrol wardsız ölürsen: **"No control ward — Buy one before
+      you leave base"**. Her doğuş için bir kez. Fazla mı, az mı? Tepsi / ⚙ → **Vision reminders**.
+- [ ] **Takım notu — CC (yeni, v0.3.0):** 3+ seçimde takımda güvenilir CC'si olan şampiyon yoksa "No crowd control…",
+      4+ seçimde yalnızca bir tane varsa "Little crowd control…". Liste elle tutuluyor: yanlış sayılan şampiyon
+      görürsen not al.
+- [ ] **Maç geçmişi ve eğilimler (yeni, v0.3.0):** her biten maç `history\` klasörüne kaydedilir. Tepsi →
+      **Trends: last 20 games**: istemci açıksa son 20 maçtan eksik olanları istemciden tamamlar, tarayıcıda sayfa
+      açar: galibiyet oranı, ortalamalar, **"Keeps happening: work on these"** (ör. "12 of 20 · Low CS per minute"),
+      iyi gidenler, şampiyon tablosu, maç listesi (kayıtlı raporu olan maçlar tıklanır). Rakamlar mantıklı mı,
+      sayfa düzgün görünüyor mu?
+- [ ] **Kurulum dosyası (yeni, v0.3.0):** `Feeder.io-0.3.0-Setup.exe` tek dosya; çalıştırınca
+      `%LOCALAPPDATA%\Programs\Feeder.io` içine kurar, Başlat menüsüne kısayol koyar, uygulamayı açar. Eski zip
+      kopyandaki `settings.json`'u oraya kopyalarsan ayarların gelir. Üstüne yeniden kurunca ayarlar, cache,
+      raporlar ve geçmiş korunuyor mu?
+- [ ] **Güncelleme (yeni, v0.3.0):** `settings.json` → `"update_repo": "sahip/depo"` yazılıysa açılışta GitHub'daki son
+      sürüme bakar; yenisi varsa tepsi bildirimi + menüde **Install update X**. Tıklayınca indirir, SHA-256'yı
+      doğrular, kapanır, kurar, yeniden açılır. Oyun sırasında kurmaz. Boşsa hiçbir yere bağlanmaz.
 - [ ] FPS: özellikler açık/kapalıyken karşılaştır (Ctrl+F oyun içi FPS göstergesi).
 
 ## Kayıt (isteğe bağlı, sonraki iyileştirmeler için çok faydalı)
@@ -128,3 +162,48 @@ cd "E:\AI PROJECTS\LoL Addon"; .venv\Scripts\python tools\record_game.py
 
 Bir maç boyunca açık bırak; `recordings\` altına kayıt düşer. Böcek/Herald olay adlarını ve dalga zamanlarını gerçek
 veriyle doğrulamak için kullanacağım.
+
+## Claude review after a game (v0.3.0, off by default)
+
+1. Claude Code must be installed and signed in on this PC (`claude` works in a terminal). Without it the app
+   falls back to the Claude Code that the Claude desktop app keeps for itself (not yet confirmed on a PC that
+   only has the desktop app).
+2. Tray → League client → **Claude review after each game**.
+3. Finish a game. The post-game panel appears as before; one to three minutes later it gains
+   **Claude's verdict** (a one-line roast, who carried, who fed) and
+   **One thing to fix · Claude**. The saved page gets the verdict at the top and, for each of the ten players
+   (click a row in the team tables), a nickname, a summary, did well / to fix and the one thing to fix.
+4. With Claude Code missing or signed out nothing breaks: the report stays as it was and the log says why.
+
+## Jungle route on the minimap (v0.3.0)
+
+1. Play a game as the jungler (Smite). From loading in until 4:30 the minimap shows the first clear as numbered
+   discs 1–7 joined by a dashed line: 1 is the starting buff, 7 the scuttle.
+2. Check that every disc sits on its camp. They were placed from known map coordinates and checked only against
+   the map image, not in a game.
+3. Tray → On screen → **Route starts at red buff** flips the order; **Jungle route (first clear)** turns it off.
+4. Clear a camp and walk away: its disc disappears and the rest are numbered again, 1 being the next camp.
+   This reads your own icon on the minimap (at a camp for 4 seconds, then gone) and has not been tried in a
+   game: check that camps are ticked off, and that walking past one does not tick it.
+5. Without Smite, or after 4:30, nothing is drawn. The minimap mirror shows the same route.
+
+## 10 and 20 minute check (v0.3.0)
+
+1. At 10:00 and at 20:00 the feed (top left) shows two lines: your CS against a target for your rank, your own
+   average once three games in that role are saved, and your opponent's CS; then your item gold against theirs.
+2. The rank targets are round numbers kept by hand, not measured averages. Supports get the item line only.
+3. Tray → Alerts → **10 and 20 minute check** turns it off.
+
+## Loading screen scouting (v0.3.0)
+
+1. Start a game. Over the loading screen a panel lists both teams by champion: rank, season win rate and games,
+   a win or loss streak, and how many of the last 10 games were on this champion. It leaves 20 seconds into the game.
+2. This reads other players' ranked and match-history pages from the client and has not been tried against a
+   live client: check that the rows fill in. Rows that cannot be read stay "Unranked".
+3. Tray → League client → **Loading screen scouting** turns it off.
+
+## Claude game plan (v0.3.0, off by default)
+
+1. Tray → League client → **Claude game plan in champion select**. Needs Claude Code, like the review.
+2. When the picks are locked, the champion-select panel gains **Game plan · Claude** (five short lines) after
+   about 10 seconds; the same lines show under the players on the loading screen.

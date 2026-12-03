@@ -8,8 +8,9 @@ oyun verisini (127.0.0.1:2999), League istemcisinin kendi API'sini ve ekrandaki 
 
 KURULUM
 -------
-1. Zip'i bir klasöre çıkar (masaüstü olur). Klasörü dağıtma: Feeder.io.exe yanındaki dosyalarla çalışır.
-2. Feeder.io.exe'yi çalıştır.
+1. Feeder.io-…-Setup.exe'yi çalıştır: programı kurar, Başlat menüsüne kısayol koyar ve açar.
+   (Zip ile de olur: bir klasöre çıkar, Feeder.io.exe'yi çalıştır. Klasörü dağıtma.)
+2. Güncellerken yeni Setup'ı üstüne çalıştırman yeter: ayarların, raporların ve maç geçmişin kalır.
    - "Windows bilgisayarınızı korudu" uyarısı çıkarsa: "Ek bilgi" → "Yine de çalıştır".
      (İmzasız, kişisel bir program olduğu için çıkıyor.)
 3. Sağ alttaki tepside altın renkli yuvarlak ikon belirir: ayarlar ve çıkış (Quit) oradan.
@@ -45,7 +46,12 @@ Oyun içi
   - Jungler takibi: düşman jungler sise girince minimapte kırmızı alan + kaç sn önce görüldüğü.
     Belirince kılıç sesi.
   - Lane oynarken: sonraki dalga, push / back önerisi, sıradaki item.
-  - NEXT ITEMS paneli: karşı takımın itemlarına göre öneri (Ctrl+Alt+B aç/kapa).
+  - NEXT ITEMS paneli: karşı takımın itemlarına göre öneri (Ctrl+Alt+B aç/kapa). İlk itemin altında ara
+    itemler ve kaç altın kaldığı ("850g to go · buy Pickaxe"); altın yetince "Buy now".
+  - Skill sırası: seviye atlayınca verilecek yeteneğin etrafında altın çerçeve. İlk seferde hizala: Shift
+    basılıyken fareyi yetenek çubuğuna getir, çıkan dört hücreyi Q W E R'nin üstüne sürükle.
+  - Sol üst akış: rakibin tamamladığı büyük itemler ve 6/11/16 seviyeleri (görselle), objektiften önce
+    kontrol wardı hatırlatması. Shift ile taşınır / boyutlanır.
 
 Maç sonu raporu
   - Maç bitince (istatistik ekranı gelince, birkaç saniye içinde) istemcinin yanında özet panel çıkar:
@@ -56,6 +62,12 @@ Maç sonu raporu
     "↑ All players" ile tablolara dön. Yorumlar şampiyona ve role göre (op.gg ortalamalarıyla kıyas).
   - Raporlar settings.json'un yanındaki reports\ klasöründe saklanır; son rapor: tepsi → Last game report.
   - Kapatmak için: tepsi → Post-game report.
+  - Her maç history\ klasörüne kaydedilir. Tepsi → Trends: last 20 games: son 20 maçta tekrar eden
+    hatalar ve iyi gidenler, şampiyon bazında özet.
+
+Güncelleme
+  - settings.json içinde "update_repo": "sahip/depo" yazılıysa yeni sürüm çıkınca tepside haber verir;
+    tepsi → Install update ile kendini günceller. Boşsa hiçbir yere bakmaz.
 
 Ayarlar (alt-tab gerekmez)
   - Objektif karelerinin solundaki ⚙ çarka tıkla: tüm özellikleri aç/kapat, Overlay size (boyut) − / +.
@@ -77,3 +89,42 @@ SORUN OLURSA
   açılan feeder-diagnose.log'u ve cache\diagnose_minimap.png'yi gönder.
 - Ayarları sıfırlamak için: programı kapat, yanındaki settings.json'u sil.
 - Ekran paylaşımında overlay'leri gizlemek için: ⚙ → Hide from screen capture.
+
+CLAUDE İLE MAÇ SONU İNCELEMESİ (isteğe bağlı, varsayılan kapalı)
+  - Açmak için: tepsi → League client → Claude review after each game.
+  - Bu bilgisayarda kurulu ve giriş yapılmış Claude Code'u kullanır; API anahtarı gerekmez,
+    kendi Claude hesabının kullanım hakkından harcar (maç başına bir kısa soru).
+  - Claude Code ayrıca kurulu değilse, Claude masaüstü uygulamasının içindeki kopyayı dener
+    (yalnızca masaüstü uygulaması olan bir bilgisayarda henüz doğrulanmadı).
+  - On oyuncunun hepsi için inceleme yazar ve hükmü verir: kim taşıdı, kim besledi. Dili hafif
+    esprili, takılmalı; hakaret yok. Cevap 1-3 dakika sürer, rapor o sırada zaten açıktır.
+  - Yalnızca maç bittikten sonra çalışır. Oyuncu adları gönderilmez; şampiyonlar, roller,
+    sayılar ve olay listesi gönderilir.
+  - Model: settings.json → "ai_review_model" (varsayılan "claude-opus-5-5"; "" = hesabın varsayılanı).
+  - Dil: settings.json → "ai_review_language" (varsayılan "Turkish"; "English" yazarsan İngilizce).
+
+ORMAN ROTASI (minimap'te 1-2-3)
+  - Smite'ın varsa oyun başından 3:30'a kadar minimap'te ilk temizlik rotası numaralı çıkar
+    (1 = başlangıç buff'ı, 7 = yengeç). En geç 4:30'da kaybolur.
+  - Tepsi → On screen → "Route starts at red buff" ile kırmızıdan başlatırsın;
+    "Jungle route (first clear)" ile kapatırsın.
+  - Bu standart tam temizlik sırasıdır; şampiyona özel en hızlı rota değildir.
+  - Aldığın kamp rotadan düşer, kalanlar yeniden numaralanır (1 = sıradaki kamp). Bunu minimap'te
+    kendi ikonuna bakarak anlar: kampta 4 saniye durup ayrılınca alınmış sayar.
+
+10 VE 20. DAKİKA KIYASI
+  - 10:00 ve 20:00'de sol üstteki akışta iki satır: CS'in, rütben için hedef, kendi ortalaman
+    ve rakibinin CS'i; ardından item altının ile rakibinki.
+  - Rütbe hedefleri elle yazılmış yuvarlak sayılardır, ölçülmüş ortalama değildir.
+  - Kapatmak için: tepsi → Alerts → 10 and 20 minute check.
+
+YÜKLEME EKRANINDA OYUNCU TARAMASI
+  - Yükleme ekranında iki takım şampiyon adıyla listelenir: rütbe, sezon galibiyet oranı,
+    galibiyet/mağlubiyet serisi ve son 10 maçın kaçının bu şampiyonla olduğu.
+  - Oyun başladıktan 20 saniye sonra kaybolur. Kapatmak için: tepsi → League client →
+    Loading screen scouting.
+
+CLAUDE MAÇ PLANI (isteğe bağlı, varsayılan kapalı)
+  - Açmak için: tepsi → League client → Claude game plan in champion select.
+  - Seçimler kilitlenince şampiyon seçimi paneline beş satırlık plan gelir (nasıl kazanılır,
+    erken oyun, kime oynanır, kimden sakınılır, güç zamanları); yükleme ekranında da görünür.

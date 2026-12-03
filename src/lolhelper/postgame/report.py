@@ -111,6 +111,10 @@ class MatchReport:
     name: str = ""                      # the player's in-game name (for the team review)
     praise: list[str] = field(default_factory=list)
     tips: list[str] = field(default_factory=list)
+    cs10: int | None = None             # my CS at 10:00 and 20:00 (None: the game was shorter)
+    cs20: int | None = None
+    review: object | None = None        # review.Review once Claude has answered
+    verdict: object | None = None       # review.Verdict: who carried, who fed (on the app owner's report)
 
     @property
     def minutes(self) -> float:
@@ -144,6 +148,11 @@ def _frame(timeline: dict, minute: int, pid: int) -> dict | None:
     if minute >= len(frames):
         return None
     return (frames[minute].get("participantFrames") or {}).get(str(pid))
+
+
+def _cs_at(timeline: dict, minute: int, pid: int) -> int | None:
+    f = _frame(timeline, minute, pid)
+    return None if f is None else int(f.get("minionsKilled", 0)) + int(f.get("jungleMinionsKilled", 0))
 
 
 def _diff(timeline: dict, minute: int, me: int, opp: int) -> Diff | None:
@@ -270,6 +279,7 @@ def build_report_for(game: dict, timeline: dict, pid: int, info=None) -> MatchRe
         objectives=objectives, deaths=deaths, takedowns=takedowns, jungle=jungle, ganks=ganks,
     )
     report.name = player_names(game).get(pid, "")
+    report.cs10, report.cs20 = _cs_at(timeline, 10, pid), _cs_at(timeline, 20, pid)
     report.praise, report.tips = notes(report, info)
     return report
 

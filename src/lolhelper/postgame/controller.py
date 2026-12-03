@@ -12,8 +12,10 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal
 
 from ..fileutil import atomic_write
+from .history import TREND_GAMES, HistoryStore, record_from, render_trends
 from .html import render_html
-from .report import build_all, participant_id
+from .report import build_all, build_report, participant_id
+from .review import review_game
 
 log = logging.getLogger(__name__)
 
@@ -33,10 +35,12 @@ def start_thread(fn: Callable[[], None]) -> None:
 
 class PostGameController(QObject):
     _ready = Signal(object)
+    _page_ready = Signal(object)
 
     def __init__(self, settings, lcu, info_factory: Callable[[], object], panel, reports_dir: Path,
                  place: Callable[[object], None], run_async=start_thread, open_url: Callable[[Path], None] = None,
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep, history_dir: Path | None = None,
+                 reviewer=review_game):
         super().__init__()
         self._s = settings
         self._lcu = lcu
@@ -47,11 +51,14 @@ class PostGameController(QObject):
         self._run = run_async
         self._open = open_url or (lambda p: None)
         self._sleep = sleep
+        self._reviewer = reviewer
         self._baseline: int | None = None   # newest game in the history while this one was played
         self._awaiting = False              # a game was seen running: report it when it ends
         self._started_ms = 0                # wall clock when it was first seen running
         self._path: Path | None = None
         self._ready.connect(self._on_ready)
+        self._page_ready.connect(lambda path: self._open(path))
+        self.history = HistoryStore(history_dir or Path(reports_dir).parent / "history")
 
     # ---- client phases -------------------------------------------------------------------------------------
     def on_lcu(self, phase: str, session=None) -> None:
@@ -121,9 +128,30 @@ class PostGameController(QObject):
             path = self._dir / _file_name(report, info)
             path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write(path, render_html(report, info, players).encode("utf-8"))
+            self.history.save(record_from(report, info, path.name))     # every game is kept for the trends page
             self._ready.emit((report, info, path, players))
+            self._review(report, info, path, players)
         except Exception:  # noqa: BLE001 - a report must never take the app down
             log.exception("post-game report failed")
+
+    def _review(self, report, info, path, players) -> None:
+        """Claude's review of every player: asked after the report is up, added to the page and the panel when it comes."""
+        if not self._s.ai_review_enabled:
+            return
+        try:
+            reviews = self._reviewer(report, info, self.history.load(TREND_GAMES), self._s.ai_review_model, players,
+                                     language=self._s.ai_review_language)
+            if not reviews:
+                return
+            for pid, review in reviews.players.items():
+                if pid in players:
+                    players[pid].review = review
+            report.review = reviews.players.get(report.me.participant_id, report.review)
+            report.verdict = reviews.verdict
+            atomic_write(path, render_html(report, info, players).encode("utf-8"))
+            self._ready.emit((report, info, path, players))
+        except Exception:  # noqa: BLE001 - the report stands without it
+            log.exception("claude review failed")
 
     # ---- results ---------------------------------------------------------------------------------------------
     def _on_ready(self, payload) -> None:
@@ -136,12 +164,58 @@ class PostGameController(QObject):
     def last_report(self) -> Path | None:
         if self._path is not None and self._path.exists():
             return self._path
-        pages = sorted(self._dir.glob("*.html"), key=lambda p: p.stat().st_mtime) if self._dir.exists() else []
+        pages = sorted((p for p in self._dir.glob("*.html") if p.name != "trends.html"),
+                       key=lambda p: p.stat().st_mtime) if self._dir.exists() else []
         return pages[-1] if pages else None
 
     def open_report(self) -> None:
         if self._path is not None:
             self._open(self._path)
+
+    # ---- trends over the last games ---------------------------------------------------------------------
+    def open_trends(self) -> None:
+        """Fill in games the client still lists but we never saved, write the page, open it."""
+        self._run(self._build_trends)
+
+    def _backfill(self) -> None:
+        status, me = self._lcu.get("/lol-summoner/v1/current-summoner")
+        puuid = me.get("puuid") if status == 200 and isinstance(me, dict) else None
+        if puuid is None:
+            return                                    # client closed: the saved games are enough
+        status, body = self._lcu.get(HISTORY.replace("endIndex=1", f"endIndex={TREND_GAMES - 1}"))
+        try:
+            games = body["games"]["games"] if status == 200 else []
+        except (KeyError, TypeError):
+            games = []
+        info = None
+        for g in games:
+            try:
+                game_id = int(g["gameId"])
+                if self.history.has(game_id) or g.get("mapId", SUMMONERS_RIFT) != SUMMONERS_RIFT:
+                    continue
+                g_status, game = self._lcu.get(f"/lol-match-history/v1/games/{game_id}")
+                t_status, timeline = self._lcu.get(f"/lol-match-history/v1/game-timelines/{game_id}")
+                if g_status != 200 or t_status != 200 or not isinstance(game, dict) or not isinstance(timeline, dict):
+                    continue
+                info = info or self._info_factory()
+                report = build_report(game, timeline, puuid, info)
+                if report is not None:
+                    self.history.save(record_from(report, info))
+            except Exception:  # noqa: BLE001 - one odd game must not cost the page
+                log.exception("trends: could not read game %s", g.get("gameId") if isinstance(g, dict) else g)
+
+    def _build_trends(self) -> None:
+        try:
+            try:
+                self._backfill()
+            except Exception:  # noqa: BLE001
+                log.exception("trends: backfill failed")
+            path = self._dir / "trends.html"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write(path, render_trends(self.history.load(TREND_GAMES)).encode("utf-8"))
+            self._page_ready.emit(path)
+        except Exception:  # noqa: BLE001
+            log.exception("trends page failed")
 
     def open_last_report(self) -> None:
         path = self.last_report()

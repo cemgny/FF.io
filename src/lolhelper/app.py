@@ -49,8 +49,18 @@ from .hints import HintBubble, Hints
 from .quick_settings import Gear, QuickSettings, SettingsPanel, Stepper
 from .lane.dots import LaneDots
 from .lane.hud import LaneHud
+from .lane.route import RouteTracker, route, route_for
+from .benchmark import TIERS, LiveBenchmark
+from .champselect.plan import PlanController
+from .scout import ScoutController, ScoutPanel
+from .postgame.history import average_cs
 from .build.controller import BuildController
 from .calls import ObjectiveCalls, PowerSpikes
+from .skills import SkillController, SkillMarker
+from . import VERSION
+from .spike_feed import SpikeFeed
+from .update import Updater, run_setup, temp_dir
+from .vision import CONTROL_WARD, VisionReminders
 from .build.panel import BuildPanel
 from .overlay import AlertOverlay, set_capture_hidden
 from .session import GameSession
@@ -186,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     hotkeys = HotkeyManager()
 
     vision = VisionWorker(fps=settings.vision_fps)
+    route_tracker = RouteTracker()
     minimap_overlay = MinimapOverlay()
     mirror_window, mirror_grabber = MinimapMirror(), MirrorGrabber()
     mirror_grabber.frame.connect(mirror_window.set_frame)
@@ -241,6 +252,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     postgame_panel.open_report.connect(postgame.open_report)
     lcu_worker.changed.connect(postgame.on_lcu)
+    scout_panel = ScoutPanel(static.champion_name)
+    scout = ScoutController(settings, lcu, scout_panel)
+    lcu_worker.changed.connect(scout.on_lcu)
+
+    def show_plan(plan) -> None:
+        champ_panel.set_plan(plan)
+        scout.set_plan(plan)
+
+    game_plan = PlanController(settings, static, show_plan)
+    lcu_worker.changed.connect(game_plan.on_lcu)
     champ_panel.import_all.connect(champ.on_import_all)
     champ_panel.rune_option_chosen.connect(champ.on_rune_option)
     champ_panel.core_option_chosen.connect(champ.on_core_option)
@@ -343,15 +364,39 @@ def main(argv: list[str] | None = None) -> int:
         lane.tick(now)
         marks = lane.miss_marks(now)
         minimap_overlay.set_marks(marks)
+        if session.state != "active":
+            route_tracker.reset()
+        clear = route_for(session.snapshot if session.state == "active" else None, settings, route_tracker.done)
+        minimap_overlay.set_route(clear)
         builds.tick(session, client, now, front)
         in_game = client is not None and front and session.state == "active"
-        mirror.tick(in_game, client, minimap_overlay.current_view, marks)
+        mirror.tick(in_game, client, minimap_overlay.current_view, marks, clear)
         clock = session.game_clock(now)
         objective_calls.tick(session, now, front, minimap.jungler_view(clock) if clock is not None else None)
         power_spikes.tick(session, now, front)
+        vision_reminders.tick(session, now, front)
+        benchmark.tick(session, now, front)
+        scout_panel.set_scale(scale)
+        scout.tick(client, front, clock if session.state == "active" else None)
+        spike_feed.set_scale(scale * settings.feed_scale / 100)
+        base = builds.base_build
+        skills.tick(session, client, front, base.skill_order if base else (), adjusting(skill_marker))
+        if in_game:
+            spike_feed.place(client, settings.feed_bp)
+            spike_feed.set_sample(adjusting(spike_feed))
+        else:
+            spike_feed.set_sample(False)
+            if spike_feed.isVisible():
+                spike_feed.clear()
         if row is not None:
             quick.place(row[:2], row[2], client)
         quick.set_active(in_game)
+
+    def adjusting(widget) -> bool:
+        """Shift is held with the cursor over `widget`'s spot (shown or not): show it, so it can be moved or sized."""
+        shift, _down, (cx, cy) = winutil.drag_input()
+        over = widget.x() <= cx < widget.x() + widget.width() and widget.y() <= cy < widget.y() + widget.height()
+        return over and (shift or shift_drag.dragging or shift_resize.resizing)
 
     def role_build(champion_key: str, position: str | None):
         """(role, op.gg build for it): the position the game gave us, else the champion's main role.
@@ -407,7 +452,42 @@ def main(argv: list[str] | None = None) -> int:
     objective_calls = ObjectiveCalls(
         settings, lambda alert: overlay.show_alert(alert, settings.alert_duration_ms),
         lambda alert: sound.play(alert, settings.sound_enabled, settings.sound_volume))
-    power_spikes = PowerSpikes(settings, static, lambda alert: overlay.show_alert(alert, settings.alert_duration_ms))
+    spike_feed = SpikeFeed(img_store)
+
+    def show_spike(spike) -> None:
+        """Top-left feed: the item's icon (the champion's for a level) on the left, who and what on the right."""
+        cid = static.champion_id_for_key(spike.champion_key)
+        url = static.item_icon_url(spike.item_id) if spike.item_id else (static.champion_icon_url(cid) if cid else None)
+        spike_feed.push(url, spike.champion, spike.text)
+
+    power_spikes = PowerSpikes(settings, static, show_spike)
+    vision_reminders = VisionReminders(
+        settings, lambda title, text: spike_feed.push(static.item_icon_url(CONTROL_WARD), title, text))
+    rank = {"tier": ""}
+
+    def read_rank(phase: str, _session=None) -> None:
+        """My solo-queue tier, read from the client once a game starts (for the 10 and 20 minute check)."""
+        if phase not in ("GameStart", "InProgress") or rank.get("phase") == phase:
+            rank["phase"] = phase
+            return
+        rank["phase"] = phase
+
+        def work() -> None:
+            try:
+                status, body = lcu.get("/lol-ranked/v1/current-ranked-stats")
+                tier = str(body["queueMap"]["RANKED_SOLO_5x5"]["tier"] or "") if status == 200 else ""
+                rank["tier"] = tier if tier.upper() in TIERS else ""
+            except Exception:  # noqa: BLE001 - unranked or the client is closed: the default target is used
+                rank["tier"] = ""
+
+        threading.Thread(target=work, name="rank", daemon=True).start()
+
+    lcu_worker.changed.connect(read_rank)
+    benchmark = LiveBenchmark(
+        settings, static, lambda title, text: spike_feed.push(None, title, text), lambda: rank["tier"],
+        lambda role, at: average_cs(postgame.history.load(), role, at))
+    skill_marker = SkillMarker()
+    skills = SkillController(settings, skill_marker)
 
     # Shift + left-drag moves the overlays in game (the game keeps plain clicks, so this reads the OS state)
     def drag_client():
@@ -417,7 +497,9 @@ def main(argv: list[str] | None = None) -> int:
     shift_drag = ShiftDrag(
         [tiles_group_target(settings, tiles_window, [lane_dots, lane_hud, gear], drag_client, persist),
          panel_target(settings, build_panel, drag_client, persist),
-         panel_target(settings, mirror_window, drag_client, persist, "minimap_mirror_bp", "minimap mirror")],
+         panel_target(settings, mirror_window, drag_client, persist, "minimap_mirror_bp", "minimap mirror"),
+         panel_target(settings, spike_feed, drag_client, persist, "feed_bp", "news feed"),
+         panel_target(settings, skill_marker, drag_client, persist, "skill_marker_bp", "skill marker")],
         winutil.drag_input,
     )
 
@@ -434,6 +516,8 @@ def main(argv: list[str] | None = None) -> int:
          scale_target("objective tiles", [tiles_window, lane_dots, gear], settings, "tiles_scale", persist, tick_objectives),
          scale_target("build panel", [build_panel], settings, "build_panel_scale", persist, tick_objectives),
          scale_target("minimap mirror", [mirror_window], settings, "minimap_mirror_scale", persist, tick_objectives),
+         scale_target("news feed", [spike_feed], settings, "feed_scale", persist, tick_objectives),
+         scale_target("skill marker", [skill_marker], settings, "skill_marker_scale", persist, tick_objectives),
          scale_target("champion select", [champ_panel], settings, "champ_panel_scale", persist, size_client_panels),
          scale_target("post-game", [postgame_panel], settings, "postgame_panel_scale", persist, size_client_panels)],
         winutil.resize_input,
@@ -452,11 +536,13 @@ def main(argv: list[str] | None = None) -> int:
         "champ": hint_anchor(champ_panel), "tiles": hint_anchor(tiles_window), "dots": hint_anchor(lane_dots),
         "lane": hint_anchor(lane_hud), "build": hint_anchor(build_panel), "gear": hint_anchor(gear),
         "postgame": hint_anchor(postgame_panel), "mirror": hint_anchor(mirror_window),
+        "feed": hint_anchor(spike_feed), "skill": hint_anchor(skill_marker),
     }, hint_screen, persist)
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
                       on_move_objectives=move_objectives, on_move_build_panel=move_build_panel,
-                      on_last_report=postgame.open_last_report, on_reset_hints=hints.reset)
+                      on_last_report=postgame.open_last_report, on_reset_hints=hints.reset,
+                      on_trends=postgame.open_trends, on_update=lambda: update_clicked())
     tiles_window.finish_requested.connect(lambda: tray.move_objectives_action.setChecked(False))
     def set_overlay_scale(value: float) -> None:
         settings.overlay_scale = int(value)
@@ -466,6 +552,44 @@ def main(argv: list[str] | None = None) -> int:
     def set_miss_time(value: float) -> None:
         settings.miss_unseen_s = float(value)
         persist()
+
+    # New versions: only when settings.json names the GitHub repository they are published in
+    updater = Updater(settings, VERSION, temp_dir())
+
+    def tell(text: str, ms: int = 6000) -> None:
+        tray.showMessage(APP_NAME, text, QSystemTrayIcon.MessageIcon.Information, ms)
+
+    def update_checked(release, asked: bool) -> None:
+        if release is not None:
+            tray.update_action.setText(f"Install update {release.version}")
+            tell(f"Version {release.version} is available. Tray menu: Install update {release.version}.")
+        elif asked:
+            tell(f"You have the newest version ({VERSION}).")
+
+    def update_fetched(setup) -> None:
+        if setup is None:
+            tell("The update could not be downloaded or did not match its checksum. Nothing was changed.")
+            return
+        run_setup(setup, settings_path().parent, os.getpid())
+        quit_app()
+
+    def update_clicked() -> None:
+        if not updater.configured:
+            tell('No update source yet: set "update_repo" in settings.json to the GitHub repository (owner/name).')
+        elif not getattr(sys, "frozen", False):
+            tell("Updates install into the packaged app; this copy runs from source.")
+        elif updater.release is None:
+            updater.check(asked=True)
+        elif session.state == "active":
+            tell("Finish the game first: the update restarts the app.")
+        else:
+            tell(f"Downloading version {updater.release.version}. The app restarts when it is ready.")
+            updater.fetch()
+
+    updater.checked.connect(update_checked)
+    updater.fetched.connect(update_fetched)
+    if updater.configured and getattr(sys, "frozen", False):
+        QTimer.singleShot(8000, updater.check)
 
     quick = QuickSettings(gear, settings_panel, tray.panel_actions, winutil.drag_input, steppers=[
         Stepper("Overlay size", lambda: settings.overlay_scale, set_overlay_scale,
@@ -521,6 +645,18 @@ def main(argv: list[str] | None = None) -> int:
     poller.raw.connect(on_raw)
     vision.sightings.connect(minimap.on_sightings)
     vision.sightings.connect(lane.on_sightings)
+
+    def on_route_sightings(t: float, sightings: list) -> None:
+        """Where my own icon is on the minimap: the camps I stood at and left are taken off the route."""
+        snap = session.snapshot
+        me = snap.active_player if snap is not None and session.state == "active" else None
+        clock = session.game_clock(t)
+        if me is None or clock is None or not me.has_smite or not settings.jungle_route_enabled:
+            return
+        xy = next((s.map_xy for s in sightings if s.champion_key == me.champion_key and s.team == me.team), None)
+        route_tracker.observe(clock, xy, route(me.team, settings.jungle_route_start))
+
+    vision.sightings.connect(on_route_sightings)
     vision.minions.connect(lane.on_minions)
     cursor_timer.timeout.connect(cursor_lock.tick)
     cursor_timer.start(CURSOR_TICK_MS)

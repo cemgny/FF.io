@@ -69,7 +69,8 @@ def parse_session(raw: dict | None) -> ChampSelectState | None:
         return None
 
 
-def build_view(state: ChampSelectState, stats, profile=None, pool: tuple[int, ...] = ()) -> ChampSelectView:
+def build_view(state: ChampSelectState, stats, profile=None, pool: tuple[int, ...] = (),
+               key_of=None) -> ChampSelectView:
     """`profile` is StaticData.champion_profile (for the team notes); `pool` the champions this player plays most
     (for the ban suggestions)."""
     position = POSITIONS.get(state.my_position.lower(), "")
@@ -85,6 +86,7 @@ def build_view(state: ChampSelectState, stats, profile=None, pool: tuple[int, ..
         pool = stats.counters_against(enemy_laner, position, limit=15)
         counters = tuple(c for c in pool if c.champion_id not in state.unavailable)[:5]
     build = stats.build(state.my_champion, position) if state.my_champion else None
-    notes = team_notes((*state.ally_champions, *([state.my_champion] if state.my_champion else [])), profile)
+    notes = team_notes((*state.ally_champions, *([state.my_champion] if state.my_champion else [])), profile,
+                       key_of)
     bans = ban_suggestions(state, position, stats, pool) if state.banning else ()
     return ChampSelectView(position, enemy_laner, counters, build, notes, bans)

@@ -35,8 +35,24 @@ def damage_type(profile: tuple[int, int, tuple[str, ...]]) -> str:
     return "AP" if magic > attack else "AD"
 
 
-def team_notes(champions, profile) -> tuple[str, ...]:
-    """What the picks so far lack. `profile(id)` -> (attack, magic, class tags)."""
+# Champions with crowd control a team can count on (a stun, root, knock-up, charm, fear, taunt or suppression on a
+# basic ability or ultimate). Hand-kept, by Data Dragon id: the game's data has no such field.
+RELIABLE_CC = frozenset("""
+Aatrox Ahri Alistar Amumu Anivia Annie Ashe AurelionSol Azir Bard Blitzcrank Brand Braum Camille Cassiopeia Chogath
+Darius Diana Elise Fiddlesticks Galio Gnar Gragas Hecarim Heimerdinger Irelia Ivern Janna JarvanIV Jax Karma Kennen
+Kled LeeSin Leona Lillia Lissandra Lulu Lux Malphite Malzahar Maokai Milio Mordekaiser Morgana Nami Nautilus Neeko
+Nocturne Nunu Ornn Orianna Pantheon Poppy Pyke Qiyana Rakan Rammus RekSai Rell Renata Renekton Riven Sejuani Senna
+Seraphine Sett Shen Singed Sion Skarner Sona Soraka Swain Syndra TahmKench Taliyah Taric Thresh Trundle TwistedFate
+Udyr Urgot Varus Veigar Velkoz Vex Vi Viego Viktor Volibear Warwick MonkeyKing Xerath XinZhao Yasuo Yone Zac Zilean
+Zoe Zyra KSante Nilah Jhin Hwei Ambessa Mel Ekko Fizz Evelynn Rengar Shaco Leblanc Ryze Sylas Xayah Briar Belveth Kayn
+""".split())
+LITTLE_CC_TEAM = 4        # with this many picks known, a single CC champion is still "little"
+
+
+def team_notes(champions, profile, key_of=None) -> tuple[str, ...]:
+    """What the picks so far lack. `profile(id)` -> (attack, magic, class tags); `key_of(id)` -> Data Dragon id
+    ("LeeSin"), for the crowd-control note."""
+    known = [c for c in champions if c]
     champions = [c for c in champions if c]
     if profile is None or len(champions) < MIN_TEAM:
         return ()
@@ -54,6 +70,14 @@ def team_notes(champions, profile) -> tuple[str, ...]:
     fighters = sum(1 for p in profiles if "Fighter" in p[2])
     if tanks == 0 and fighters < 2:
         notes.append("No front line: a tank would help")
+    if key_of is not None:
+        keys = [key_of(c) for c in known]
+        if all(keys):                                   # an unknown champion would make the count a guess
+            with_cc = sum(1 for k in keys if k in RELIABLE_CC)
+            if with_cc == 0:
+                notes.append("No crowd control: a pick with a stun or knock-up would help")
+            elif with_cc == 1 and len(keys) >= LITTLE_CC_TEAM:
+                notes.append("Little crowd control: one more stun or knock-up would help")
     return tuple(notes)
 
 

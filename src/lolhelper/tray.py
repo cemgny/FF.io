@@ -48,7 +48,9 @@ class LolTray(QSystemTrayIcon):
                  on_move_objectives: Callable[[bool], None] | None = None,
                  on_move_build_panel: Callable[[bool], None] | None = None,
                  on_last_report: Callable[[], None] | None = None,
-                 on_reset_hints: Callable[[], None] | None = None):
+                 on_reset_hints: Callable[[], None] | None = None,
+                 on_trends: Callable[[], None] | None = None,
+                 on_update: Callable[[], None] | None = None):
         super().__init__(_icon())
         self._settings = settings
         self._cursor_lock = cursor_lock
@@ -68,8 +70,18 @@ class LolTray(QSystemTrayIcon):
         self.objective_calls_action.toggled.connect(lambda on: self._set("objective_calls_enabled", on))
         self.spikes_action = QAction("Power spikes", menu, checkable=True)
         self.spikes_action.toggled.connect(lambda on: self._set("power_spike_alerts_enabled", on))
+        self.vision_action = QAction("Vision reminders", menu, checkable=True)
+        self.vision_action.toggled.connect(lambda on: self._set("vision_reminders_enabled", on))
+        self.benchmark_action = QAction("10 and 20 minute check", menu, checkable=True)
+        self.benchmark_action.toggled.connect(lambda on: self._set("benchmark_enabled", on))
+        self.skill_action = QAction("Skill order marker", menu, checkable=True)
+        self.skill_action.toggled.connect(lambda on: self._set("skill_marker_enabled", on))
         self.jungle_action = QAction("Jungle calls", menu, checkable=True)
         self.jungle_action.toggled.connect(self._jungle_toggled)
+        self.route_action = QAction("Jungle route (first clear)", menu, checkable=True)
+        self.route_action.toggled.connect(lambda on: self._set("jungle_route_enabled", on))
+        self.route_red_action = QAction("Route starts at red buff", menu, checkable=True)
+        self.route_red_action.toggled.connect(lambda on: self._set("jungle_route_start", "red" if on else "blue"))
         self.miss_action = QAction("Miss alerts", menu, checkable=True)
         self.dots_action = QAction("Lane status dots", menu, checkable=True)
         self.dots_action.toggled.connect(self._dots_toggled)
@@ -82,9 +94,21 @@ class LolTray(QSystemTrayIcon):
         self.build_action.toggled.connect(self._build_toggled)
         self.postgame_action = QAction("Post-game report", menu, checkable=True)
         self.postgame_action.toggled.connect(self._postgame_toggled)
+        self.review_action = QAction("Claude review after each game", menu, checkable=True)
+        self.review_action.toggled.connect(lambda on: self._set("ai_review_enabled", on))
+        self.plan_action = QAction("Claude game plan in champion select", menu, checkable=True)
+        self.plan_action.toggled.connect(lambda on: self._set("ai_plan_enabled", on))
+        self.scout_action = QAction("Loading screen scouting", menu, checkable=True)
+        self.scout_action.toggled.connect(lambda on: self._set("scout_enabled", on))
         last_report_action = QAction("Last game report", menu)
         if on_last_report is not None:
             last_report_action.triggered.connect(on_last_report)
+        trends_action = QAction("Trends: last 20 games", menu)
+        if on_trends is not None:
+            trends_action.triggered.connect(on_trends)
+        self.update_action = QAction("Check for updates", menu)
+        if on_update is not None:
+            self.update_action.triggered.connect(on_update)
         hints_action = QAction("Show the intro tips again", menu)
         if on_reset_hints is not None:
             hints_action.triggered.connect(on_reset_hints)
@@ -125,10 +149,12 @@ class LolTray(QSystemTrayIcon):
         self._size_group = group
         menu.addSeparator()
         menu.addAction(last_report_action)
+        menu.addAction(trends_action)
         menu.addAction(calibrate_action)
         menu.addAction(self.move_objectives_action)
         menu.addAction(self.move_build_action)
         menu.addAction(hints_action)
+        menu.addAction(self.update_action)
         menu.addSeparator()
         menu.addAction(quit_action)
         self._menu = menu  # keep a reference: the tray does not own the menu
@@ -139,11 +165,14 @@ class LolTray(QSystemTrayIcon):
     def sections(self) -> list[tuple[str, list]]:
         """The on/off switches grouped by what they are about: the tray menu and the in-game panel share this."""
         return [
-            ("Alerts", [self.dragon_action, self.objective_calls_action, self.spikes_action, self.miss_action,
-                        self.jungler_sound_action, self.sound_action]),
+            ("Alerts", [self.dragon_action, self.objective_calls_action, self.spikes_action, self.vision_action,
+                        self.benchmark_action,
+                        self.miss_action, self.jungler_sound_action, self.sound_action]),
             ("On screen", [self.objectives_action, self.dots_action, self.lane_action, self.jungle_action,
-                           self.build_action, self.jungler_action, self.mirror_action]),
-            ("League client", [self.champ_action, self.postgame_action]),
+                           self.route_action, self.route_red_action,
+                           self.build_action, self.skill_action, self.jungler_action, self.mirror_action]),
+            ("League client", [self.champ_action, self.plan_action, self.scout_action, self.postgame_action,
+                               self.review_action]),
             ("System", [self.cursor_action, self.capture_action]),
         ]
 
@@ -175,14 +204,22 @@ class LolTray(QSystemTrayIcon):
             (self.objectives_action, self._settings.objective_tiles_enabled),
             (self.lane_action, self._settings.lane_hud_enabled),
             (self.jungle_action, self._settings.jungle_calls_enabled),
+            (self.route_action, self._settings.jungle_route_enabled),
+            (self.route_red_action, self._settings.jungle_route_start == "red"),
             (self.objective_calls_action, self._settings.objective_calls_enabled),
             (self.spikes_action, self._settings.power_spike_alerts_enabled),
+            (self.vision_action, self._settings.vision_reminders_enabled),
+            (self.benchmark_action, self._settings.benchmark_enabled),
+            (self.skill_action, self._settings.skill_marker_enabled),
             (self.miss_action, self._settings.miss_alerts_enabled),
             (self.dots_action, self._settings.lane_dots_enabled),
             (self.jungler_sound_action, self._settings.jungler_sound_enabled),
             (self.build_action, self._settings.build_panel_enabled),
             (self.capture_action, self._settings.hide_from_capture),
             (self.postgame_action, self._settings.postgame_report_enabled),
+            (self.review_action, self._settings.ai_review_enabled),
+            (self.plan_action, self._settings.ai_plan_enabled),
+            (self.scout_action, self._settings.scout_enabled),
         ):
             action.blockSignals(True)
             action.setChecked(value)
@@ -270,9 +307,9 @@ class LolTray(QSystemTrayIcon):
 
 def build_tray(app, settings, cursor_lock, on_quit, on_change=lambda: None, on_calibrate=None,
                on_move_objectives=None, on_move_build_panel=None, on_last_report=None,
-               on_reset_hints=None) -> LolTray:
+               on_reset_hints=None, on_trends=None, on_update=None) -> LolTray:
     tray = LolTray(settings, cursor_lock, on_quit, on_change, on_calibrate, on_move_objectives, on_move_build_panel,
-                   on_last_report, on_reset_hints)
+                   on_last_report, on_reset_hints, on_trends, on_update)
     tray.setParent(app)
     tray.show()
     return tray

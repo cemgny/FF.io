@@ -287,6 +287,12 @@ class ChampSelectPanel(QWidget):
             item = self._content_layout.takeAt(0)
             _dispose(item)
 
+    def set_plan(self, plan) -> None:
+        """Claude's game plan as (label, text) lines; drawn with the next view, and at once when one is showing."""
+        self.plan_lines = tuple(plan or ())
+        if getattr(self, "_last", None) is not None:
+            self.show_view(*self._last)
+
     def show_view(self, view: ChampSelectView, names, images, page_choices: list[tuple[int, str]] | None,
                   status: str, picked: tuple[int, int] = (0, 0)) -> None:
         """picked = (rune page, core path) chosen among build.rune_choices / build.core_choices.
@@ -319,6 +325,16 @@ class ChampSelectPanel(QWidget):
             self.team_note_labels.append(lbl)
             cl.addWidget(lbl)
         if self.team_note_labels:
+            cl.addWidget(_rule())
+        self.plan_labels = []
+        plan = getattr(self, "plan_lines", ())
+        if plan:
+            cl.addWidget(_label("Game plan · Claude", "section"))
+            for label, text in plan:
+                lbl = _label(f"{label}: {text}", "teamnote")
+                lbl.setWordWrap(True)
+                self.plan_labels.append(lbl)
+                cl.addWidget(lbl)
             cl.addWidget(_rule())
 
         # Counters

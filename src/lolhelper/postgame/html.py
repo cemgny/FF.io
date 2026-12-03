@@ -55,6 +55,7 @@ svg text { fill:var(--muted); font:11px var(--num); } .chart { width:100%; heigh
 .player { border-top:1px solid var(--line); margin-top:28px; padding-top:22px; }
 a { color:var(--text); text-decoration:none; } a:hover { color:var(--gold-hi); }
 a:focus-visible { outline:2px solid var(--gold); outline-offset:2px; border-radius:4px; }
+.review { border-left:3px solid var(--gold, #c8aa6e); } .review b { font-size:16px; } .review p { margin:8px 0 0; } .review .summary { margin:0 0 12px; } .verdict { margin:12px 0 22px; } .verdict p { margin:8px 0 0; } .verdict a { color:inherit; text-decoration:none; } .review + .cols { margin-top:12px; } .review .next { color:var(--muted); }
 .mapbox { max-width:520px; } .mapbox svg { border-radius:6px; } .mapbox .sub { margin-top:8px; }
 .ours { color:var(--blue); } .theirs { color:var(--bad); }
 .icon { width:24px; height:24px; border-radius:5px; vertical-align:middle; margin-right:8px; }
@@ -173,7 +174,23 @@ def _player_section(r: MatchReport, info) -> str:
                   f"<th class='n'>XP</th><th class='n'>Level</th></tr>{rows}</table></div>")
     praise = "".join(f"<li>{escape(t)}</li>" for t in r.praise) or "<li class='sub'>Nothing stood out this time</li>"
     tips = "".join(f"<li>{escape(t)}</li>" for t in r.tips) or "<li class='sub'>Nothing to fix this time</li>"
-    notes = (f"<h2>Notes</h2><div class='cols'><div class='box went'><h2>What went well</h2><ul>{praise}</ul></div>"
+    review = ""
+    if getattr(r, "review", None):
+        v = r.review
+        points = lambda items: "".join(f"<li>{escape(t)}</li>" for t in items)  # noqa: E731
+        lists = ""
+        if v.did_well or v.to_fix:
+            lists = ("<div class='cols'>"
+                     + (f"<div class='box went'><h2>Did well</h2><ul>{points(v.did_well)}</ul></div>" if v.did_well else "")
+                     + (f"<div class='box work'><h2>To fix</h2><ul>{points(v.to_fix)}</ul></div>" if v.to_fix else "")
+                     + "</div>")
+        review = ("<h2>Claude's review" + (f" · “{escape(v.title)}”" if v.title else "") + "</h2><div class='box review'>"
+                  + (f"<p class='summary'>{escape(v.summary)}</p>" if v.summary else "")
+                  + (f"<div class='sub'>One thing to fix</div><b>{escape(v.fix)}</b>" if v.fix else "")
+                  + (f"<p>{escape(v.why)}</p>" if v.why else "")
+                  + (f"<p class='next'>Next game: {escape(v.next_game)}</p>" if v.next_game else "")
+                  + f"</div>{lists}")
+    notes = (f"{review}<h2>Notes</h2><div class='cols'><div class='box went'><h2>What went well</h2><ul>{praise}</ul></div>"
              f"<div class='box work'><h2>What to work on</h2><ul>{tips}</ul></div></div>")
     jungle = ""
     if r.jungle:
@@ -222,13 +239,29 @@ def render_html(r: MatchReport, info, players: dict | None = None) -> str:
                 f"<th class='n'>KDA</th><th class='n'>CS</th><th class='n'>Damage</th><th class='n'>Vision</th></tr>{body}</table></div>")
 
     sections = "".join(_player_section(players[pid], info) for pid in sorted(players))
+    verdict = ""
+    if getattr(r, "verdict", None):
+        v = r.verdict
+
+        def who(pid, label, why, css):
+            if pid not in players:
+                return ""
+            ln = players[pid].me
+            return (f"<div class='box {css}'><div class='sub'>{label}</div><a href='#p{pid}'>{_icon(info, ln.champion_id)}"
+                    f"<b>{escape(_name(info, ln.champion_id))}</b></a> <span class='sub'>{ln.kills}/{ln.deaths}/{ln.assists}"
+                    f"</span><p>{escape(why)}</p></div>")
+
+        verdict = ("<h2>Claude's verdict</h2>"
+                   + (f"<div class='box review'><b>{escape(v.headline)}</b></div>" if v.headline else "")
+                   + f"<div class='cols verdict'>{who(v.carried, 'Carried', v.carried_why, 'went')}"
+                     f"{who(v.fed, 'Fed', v.fed_why, 'work')}</div>")
     default = (f".player {{ display:none; }} .player:target {{ display:block; }} "
                f"main:not(:has(.player:target)) #p{r.me.participant_id} {{ display:block; }}")
     return (f"<!doctype html><html lang='en'><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width, initial-scale=1'>"
             f"<title>{escape(champ)} {'win' if r.win else 'loss'} · Feeder.io</title>"
             f"<style>{CSS}{default}</style></head><body><main>"
-            f"{top}<div class='cols' id=\"teams\">{team(r.allies, 'Your team')}{team(r.enemies, 'Enemy team')}</div>"
+            f"{top}{verdict}<div class='cols' id=\"teams\">{team(r.allies, 'Your team')}{team(r.enemies, 'Enemy team')}</div>"
             f"{sections}"
             f"<h2>Team gold difference</h2><div class='box'>{_gold_chart(r)}</div>"
             f"<h2>Objectives</h2><div class='box'><table><tr><th>Time</th><th>Objective</th><th>Taken by</th>"

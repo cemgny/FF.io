@@ -25,6 +25,7 @@ class Player:
     skin_id: int = 0
     kills: int = 0
     deaths: int = 0
+    cs: int = 0
 
     def matches(self, name: str) -> bool:
         wanted = name.casefold()
@@ -49,6 +50,8 @@ class GameSnapshot:
     events: tuple[Event, ...]
     hp_frac: float = 1.0
     mana_frac: float | None = None  # None for energy / no-resource champions
+    ability_levels: tuple[int, int, int, int] = (0, 0, 0, 0)   # my Q, W, E, R
+    my_level: int = 0
 
     @property
     def active_player(self) -> Player | None:
@@ -103,7 +106,13 @@ def _player(raw: dict) -> Player:
         skin_id=int(raw.get("skinID", 0) or 0),
         kills=int((raw.get("scores") or {}).get("kills", 0) or 0),
         deaths=int((raw.get("scores") or {}).get("deaths", 0) or 0),
+        cs=int((raw.get("scores") or {}).get("creepScore", 0) or 0),
     )
+
+
+def _ability_levels(active: dict) -> tuple[int, int, int, int]:
+    abilities = active.get("abilities") or {}
+    return tuple(int((abilities.get(slot) or {}).get("abilityLevel", 0) or 0) for slot in "QWER")  # type: ignore[return-value]
 
 
 def parse_snapshot(raw: dict) -> GameSnapshot | None:
@@ -133,4 +142,6 @@ def parse_snapshot(raw: dict) -> GameSnapshot | None:
         hp_frac=float(stats.get("currentHealth") or 0.0) / max_hp if max_hp > 0 else 1.0,
         mana_frac=(float(stats.get("resourceValue") or 0.0) / max_res
                    if stats.get("resourceType") == "MANA" and max_res > 0 else None),
+        ability_levels=_ability_levels(active),
+        my_level=int(active.get("level", 0) or 0),
     )

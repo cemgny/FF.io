@@ -25,7 +25,7 @@ DIST = ROOT / "dist"
 STAGE = BUILD / "stage"
 NAME = "Feeder.io"
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
-PERSONAL = ("settings.json", "cache", "feeder.log", "feeder-diagnose.log", "reports")   # created by a run; never shipped
+PERSONAL = ("settings.json", "cache", "feeder.log", "feeder-diagnose.log", "reports", "history")   # created by a run; never shipped
 DIAGNOSE_BAT = """@echo off
 rem Feeder.io teshis: oyun acikken calistir; minimapte ne gordugunu feeder-diagnose.log dosyasina yazar.
 cd /d "%~dp0"
@@ -126,6 +126,32 @@ def make_zip(app_dir: Path) -> Path:
     return target
 
 
+def make_setup(payload: Path) -> Path:
+    """dist/Feeder.io-<version>-Setup.exe: one file that carries the zip and installs or updates the app."""
+    import PyInstaller.__main__
+
+    launcher = BUILD / "setup_launcher.py"
+    launcher.write_text("from lolhelper.installer import main\n\nraise SystemExit(main())\n", encoding="utf-8")
+    staged = BUILD / "setup_payload" / "payload.zip"
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(payload, staged)
+    name = f"{NAME}-{version()}-Setup"
+    PyInstaller.__main__.run([
+        "--noconfirm", "--clean", "--windowed", "--onefile",
+        "--name", name,
+        "--icon", str(BUILD / "feeder.ico"),
+        "--paths", str(ROOT / "src"),
+        "--add-data", f"{staged}{os.pathsep}.",
+        "--distpath", str(DIST),
+        "--workpath", str(BUILD / "pyinstaller-setup"),
+        "--specpath", str(BUILD / "pyinstaller-setup"),
+        *[arg for mod in ("tkinter", "pytest", "PySide6", "cv2", "numpy", "requests", "mss")
+          for arg in ("--exclude-module", mod)],
+        str(launcher),
+    ])
+    return DIST / f"{name}.exe"
+
+
 def main() -> int:
     app_dir = build()
     for name in PERSONAL:                      # in case the folder was run before zipping
@@ -133,6 +159,10 @@ def main() -> int:
         shutil.rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
     z = make_zip(app_dir)
     print(f"app: {app_dir}\nzip: {z} ({z.stat().st_size / 1e6:.1f} MB)")
+    if "--no-setup" not in sys.argv:
+        setup = make_setup(z)
+        import hashlib
+        print(f"setup: {setup} ({setup.stat().st_size / 1e6:.1f} MB)\nsha256: {hashlib.sha256(setup.read_bytes()).hexdigest()}")
     return 0
 
 

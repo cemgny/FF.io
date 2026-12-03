@@ -157,7 +157,7 @@ def test_a_jump_over_two_levels_and_only_the_first_three_items():
     assert [l for l in lines if l.startswith("CHAMPB2")] == ["CHAMPB2: INFINITY EDGE"]      # the third; the fourth is not
 
 
-def test_spikes_show_one_line_at_a_time_and_reset_between_games():
+def test_spikes_reach_the_feed_with_their_item_and_wait_for_the_game_to_be_in_front():
     s, shown = Settings(), []
     spikes = PowerSpikes(s, Static(), shown.append)
     session = GameSession(s)
@@ -165,15 +165,17 @@ def test_spikes_show_one_line_at_a_time_and_reset_between_games():
     spikes.tick(session, 10.0, True)
     session.on_raw(game(levels={"B1": 6, "B2": 6}), now=11.0)
     spikes.tick(session, 11.0, True)
-    assert [a.text for a in shown] == ["CHAMPB1 HIT 6"]
-    spikes.tick(session, 12.0, True)
-    assert len(shown) == 1                                          # the second waits its turn
-    spikes.tick(session, 14.0, True)
-    assert [a.text for a in shown] == ["CHAMPB1 HIT 6", "CHAMPB2 HIT 6"]
+    assert [a.line for a in shown] == ["CHAMPB1 HIT 6", "CHAMPB2 HIT 6"]
+    assert (shown[0].text, shown[0].item_id) == ("Level 6", None)
+    session.on_raw(game(levels={"B1": 6, "B2": 6}, items={"B2": [3072]}), now=12.0)
+    spikes.tick(session, 12.0, False)
+    assert len(shown) == 2                                          # alt-tabbed: it waits
+    spikes.tick(session, 13.0, True)
+    assert (shown[2].champion, shown[2].text, shown[2].item_id) == ("ChampB2", "Bloodthirster", 3072)
     s.power_spike_alerts_enabled = False
-    session.on_raw(game(levels={"B1": 11, "B2": 6}), now=20.0)
+    session.on_raw(game(levels={"B1": 11, "B2": 6}, items={"B2": [3072]}), now=20.0)
     spikes.tick(session, 20.0, True)
-    assert len(shown) == 2
+    assert len(shown) == 3
 
 
 # ---- champion select: team notes --------------------------------------------------------------------
@@ -294,3 +296,13 @@ def test_the_panel_shows_bans_and_team_notes(qtbot):
     assert [lbl.text() for lbl in p.team_note_labels] == ["No front line: a tank would help"]
     p.show_view(ChampSelectView("JUNGLE", None, (), None), Names(), Images(), None, "")
     assert p.ban_tiles == [] and p.team_note_labels == []
+
+
+def test_the_team_note_counts_crowd_control():
+    keys = {1: "Jinx", 2: "Fiora", 3: "Malphite", 4: "Lux", 5: "Zed", 6: "Graves", 7: "Kayle"}
+    key_of = lambda cid: keys.get(cid, "")                                       # noqa: E731
+    assert "No crowd control: a pick with a stun or knock-up would help" in team_notes([1, 2, 6], profile, key_of)
+    assert not any("crowd control" in n for n in team_notes([1, 3, 4], profile, key_of))
+    assert "Little crowd control: one more stun or knock-up would help" in team_notes([1, 2, 6, 3], profile, key_of)
+    assert not any("crowd control" in n for n in team_notes([1, 2, 3], profile, key_of))   # one of three: too early
+    assert not any("crowd control" in n for n in team_notes([1, 2, 6], profile))           # no names: no guess

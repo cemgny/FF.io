@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, Signal
 
 from ..config import Settings
 from ..lane.controller import OPGG_POSITION
+from .path import plan, plan_items
 from .rules import RULES_FILE, load_rules, suggest
 
 
@@ -54,6 +55,11 @@ class BuildController(QObject):
     def _hide(self) -> None:
         self._panel.set_suggestions([], self._static, self._images)
 
+    def _set_plan(self, snap, me) -> None:
+        """The way to the first suggestion: its components and the gold still missing (follows the gold live)."""
+        first = self._suggestions[0].item_id if self._suggestions else None
+        self._panel.set_plan(plan(first, me.item_ids, snap.current_gold, self._static) if first else None)
+
     def set_move_mode(self, on: bool, client) -> None:
         self._move_mode = on
         if client is not None:
@@ -70,14 +76,16 @@ class BuildController(QObject):
                 self.set_move_mode(False, client)
         snap = session.snapshot
         me = snap.active_player if snap else None
-        in_game = self._s.build_panel_enabled and session.state == "active" and snap is not None and me is not None
+        playing = session.state == "active" and snap is not None and me is not None
+        in_game = self._s.build_panel_enabled and playing
         self._now = now
         if session.state != "active" and self._key is not None:
             self._key, self._base, self._inputs, self._retry_at = None, None, None, None   # next game: load again
-        if in_game:
+        if playing:   # also with the panel off: the skill marker uses the same build
             if self._base is None and self._retry_at is not None and now >= self._retry_at:
                 self._key, self._retry_at = None, None
             self._update(snap, me)  # always, also in move mode: it must follow a new champion and new items
+            self._set_plan(snap, me)
         if self._move_mode:  # the user is dragging it into place: keep it up, whatever has focus
             self._panel.set_suggestions(self._suggestions, self._static, self._images)
             return
@@ -109,6 +117,8 @@ class BuildController(QObject):
             my_id = self._static.champion_id_for_key(me.champion_key) or 0
             self._suggestions = suggest(my_id, self._base, me.item_ids, enemies, self._static, self._rules)
             urls = [self._static.item_icon_url(s.item_id) for s in self._suggestions]
+            if self._suggestions:
+                urls += [self._static.item_icon_url(i) for i in plan_items(self._suggestions[0].item_id, self._static)]
 
             def fetch_icons() -> None:
                 for url in urls:
@@ -116,6 +126,11 @@ class BuildController(QObject):
                         self._images.fetch(url)
 
             self._run(fetch_icons)
+
+    @property
+    def base_build(self):
+        """This game's op.gg build for my champion and role (None until it is loaded)."""
+        return self._base
 
     def toggle(self) -> bool:
         self._s.build_panel_enabled = not self._s.build_panel_enabled

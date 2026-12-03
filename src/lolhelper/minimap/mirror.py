@@ -19,7 +19,7 @@ from PySide6.QtGui import QImage, QPainter, QPen
 from .. import theme
 from ..overlay import OverlayWindow
 from .geometry import MinimapGeometry, Rect, geometry_from_bp
-from .overlay import paint_marks
+from .overlay import paint_marks, paint_route
 
 log = logging.getLogger(__name__)
 MIRROR_FPS = 20.0
@@ -96,11 +96,11 @@ class MinimapMirror(OverlayWindow):
         self._frame = image
         self.update()
 
-    def set_marks(self, view, marks) -> None:
-        """The jungler tracker's view and the "?" spots, drawn here as on the real minimap."""
-        marks = tuple(marks)
-        if view != self._view or marks != self._marks:
-            self._view, self._marks = view, marks
+    def set_marks(self, view, marks, route=()) -> None:
+        """The jungler tracker's view, the "?" spots and the first-clear route, drawn here as on the real minimap."""
+        marks, route = tuple(marks), tuple(route)
+        if view != self._view or marks != self._marks or route != getattr(self, "_route", ()):
+            self._view, self._marks, self._route = view, marks, route
             self.update()
 
     def place(self, client: Rect, bp: list[int], side: int) -> None:
@@ -123,7 +123,9 @@ class MinimapMirror(OverlayWindow):
             p.fillRect(r, theme.with_alpha(theme.INK, 200))
         else:
             p.drawImage(r, self._frame)
-            paint_marks(p, MinimapGeometry((0, 0, self.width(), self.height())), self._view, self._marks, self.width())
+            g = MinimapGeometry((0, 0, self.width(), self.height()))
+            paint_route(p, g, getattr(self, "_route", ()))
+            paint_marks(p, g, self._view, self._marks, self.width())
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(QPen(theme.with_alpha(theme.GOLD, 150), 1))
         p.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
@@ -136,7 +138,7 @@ class MirrorController:
     def __init__(self, settings, mirror, grabber):
         self._s, self._mirror, self._grabber = settings, mirror, grabber
 
-    def tick(self, in_game: bool, client: Rect | None, view=None, marks=()) -> None:
+    def tick(self, in_game: bool, client: Rect | None, view=None, marks=(), route=()) -> None:
         geom = geometry_from_bp(client, self._s.minimap_rect_bp) if client is not None else None
         if not (self._s.minimap_mirror_enabled and in_game and geom is not None):
             self._grabber.set_rect(None)
@@ -146,6 +148,6 @@ class MirrorController:
             return
         self._grabber.set_rect(geom.rect)
         self._mirror.place(client, self._s.minimap_mirror_bp, round(geom.size * self._s.minimap_mirror_scale / 100))
-        self._mirror.set_marks(view, marks)
+        self._mirror.set_marks(view, marks, route)
         if not self._mirror.isVisible():
             self._mirror.show()
