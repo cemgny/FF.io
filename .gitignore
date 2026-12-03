@@ -12,3 +12,5 @@ samples/
 cache/
 .worktrees/
 /reports/
+docs/voice-trials/
+docs/voice-picker.html

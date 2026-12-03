@@ -207,3 +207,14 @@ veriyle doğrulamak için kullanacağım.
 1. Tray → League client → **Claude game plan in champion select**. Needs Claude Code, like the review.
 2. When the picks are locked, the champion-select panel gains **Game plan · Claude** (five short lines) after
    about 10 seconds; the same lines show under the players on the loading screen.
+
+## Voice calls (not yet tried in a game)
+
+1. In a game with sound on, a lane opponent going missing says "Top miss" / "Mid miss" / "Bottom miss" instead of
+   the chime; the enemy jungler showing on the minimap says "Jungler top / mid / bottom"; a free objective says
+   "Baron is free"; the vision reminders say "Baron, one minute" and "Buy a control ward".
+2. The dragon roar still plays for the dragon timers. "Dragon, one minute" and "Elder, one minute" are off by
+   default; switched on, they play together with the roar.
+3. Tray → **Voice call list** has a switch for each of the 20 calls; tray → **Voice** picks Skye or Juno.
+   In the in-game settings panel, **Show voice call list** unfolds the same switches and the voice artist.
+4. Tray → **Voice calls** off: every alert goes back to its usual sound.

@@ -43,6 +43,10 @@ class Settings:
     league_dir: str = ""
     sound_enabled: bool = True
     sound_volume: int = 70
+    voice_calls_enabled: bool = True    # alerts said by a recorded voice ("Top miss") instead of their sound
+    voice_name: str = "skye"            # which recorded voice: skye or juno
+    voice_off: list[str] = field(default_factory=lambda: ["dragon_one_minute", "elder_one_minute"])  # calls not said
+    voice_volume: int = 80
     objective_tiles_enabled: bool = True
     objective_tiles_pos: list[int] = field(default_factory=list)  # [dx, y] in 1/10000 of client height
     objective_tile_px: int = 0  # 0 = scale with the screen height
@@ -77,7 +81,7 @@ class Settings:
     skill_marker_enabled: bool = True       # a frame around the ability to level next
     skill_marker_bp: list[int] = field(default_factory=list)   # top-left of the four-ability strip
     skill_marker_scale: int = 100
-    update_repo: str = ""                   # "owner/name" on GitHub: where new versions are published ("" = no checks)
+    update_repo: str = "cemgny/FF.io"                   # "owner/name" on GitHub: where new versions are published ("" = no checks)
     hints_seen: int = 0               # one bit per intro hint that was already shown (0 shows them all again)
     hide_from_capture: bool = False
     ai_review_enabled: bool = False        # after a game, ask the signed-in Claude Code for the one thing to fix

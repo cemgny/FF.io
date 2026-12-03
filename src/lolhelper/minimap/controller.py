@@ -45,6 +45,7 @@ class MinimapController(QObject):
         self._on_spotted = on_jungler_spotted
         self._last_visible: float | None = None
         self._last_caution: float | None = None
+        self.spotted_at: tuple[float, float] | None = None
         self._icons_ready.connect(self._apply_icons)
 
     def _hide(self) -> None:
@@ -142,5 +143,6 @@ class MinimapController(QObject):
             cooled = self._last_caution is None or now - self._last_caution >= CAUTION_COOLDOWN_S
             if appeared and cooled and self._s.jungler_sound_enabled and self._on_spotted is not None:
                 self._last_caution = now
+                self.spotted_at = view.pos       # where, for a spoken "Jungler bot"
                 self._on_spotted()
             self._last_visible = now

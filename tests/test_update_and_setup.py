@@ -67,7 +67,7 @@ def test_the_updater_reports_only_newer_versions(tmp_path):
     assert seen == [("0.4.0", True)] and u.release.version == "0.4.0" and u.configured
     old = Updater(s, "0.4.0", tmp_path, run_async=lambda fn: fn(), get=lambda url: release_json())
     old.check()
-    assert old.release is None and not Updater(Settings(), "0.3.0", tmp_path).configured
+    assert old.release is None and not Updater(Settings(update_repo=""), "0.3.0", tmp_path).configured
 
 
 def package(path, files):

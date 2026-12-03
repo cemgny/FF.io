@@ -53,6 +53,8 @@ from .lane.route import RouteTracker, route, route_for
 from .benchmark import TIERS, LiveBenchmark
 from .champselect.plan import PlanController
 from .scout import ScoutController, ScoutPanel
+from .lane.jungle import map_side
+from .voice import VoiceCalls, clip_for_alert, clip_for_jungler, clip_for_reminder
 from .postgame.history import average_cs
 from .build.controller import BuildController
 from .calls import ObjectiveCalls, PowerSpikes
@@ -64,7 +66,7 @@ from .vision import CONTROL_WARD, VisionReminders
 from .build.panel import BuildPanel
 from .overlay import AlertOverlay, set_capture_hidden
 from .session import GameSession
-from .sound import AlertSound
+from .sound import AlertSound, QtPlayer, sound_for
 from .tray import build_tray
 
 log = logging.getLogger("lolhelper")
@@ -189,6 +191,21 @@ def main(argv: list[str] | None = None) -> int:
     overlay = AlertOverlay()
     sound = AlertSound(settings_path().parent / "cache" / "sounds")
     sound.prepare()
+    voice = VoiceCalls(settings, QtPlayer())
+
+    def alert_sound(alert) -> None:
+        """An alert's spoken call when it has one, else its usual sound."""
+        said = voice.say(clip_for_alert(alert.text))
+        if not said or sound_for(alert) == "roar":       # the dragon roar always plays, call or no call
+            sound.play(alert, settings.sound_enabled, settings.sound_volume)
+
+    def jungler_sound() -> None:
+        if not voice.say(clip_for_jungler(minimap.spotted_at, map_side)):
+            sound.play_kind("caution", settings.sound_enabled, settings.sound_volume)
+
+    def remind(title: str, text: str) -> None:
+        spike_feed.push(static.item_icon_url(CONTROL_WARD), title, text)
+        voice.say(clip_for_reminder(title))
     cursor_lock = CursorLock(winutil, enabled=settings.cursor_lock_enabled)
     atexit.register(winutil.clip_cursor, None)  # never leave the cursor trapped
 
@@ -207,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
         vision,
         JunglerTracker(settings.jungler_speed, settings.jungler_unknown_fraction),
         minimap_overlay,
-        on_jungler_spotted=lambda: sound.play_kind("caution", settings.sound_enabled, settings.sound_volume),
+        on_jungler_spotted=jungler_sound,
     )
     calibration: dict[str, CalibrationWindow | None] = {"window": None}
     calibration_offered = {"done": False}
@@ -445,13 +462,13 @@ def main(argv: list[str] | None = None) -> int:
         settings, lane_hud, static, profile_loader=lane_profile,
         jungler_view=minimap.jungler_view,
         show_alert=lambda alert: overlay.show_alert(alert, settings.alert_duration_ms),
-        play_sound=lambda alert: sound.play(alert, settings.sound_enabled, settings.sound_volume),
+        play_sound=alert_sound,
         dots=lane_dots,
     )
 
     objective_calls = ObjectiveCalls(
         settings, lambda alert: overlay.show_alert(alert, settings.alert_duration_ms),
-        lambda alert: sound.play(alert, settings.sound_enabled, settings.sound_volume))
+        alert_sound)
     spike_feed = SpikeFeed(img_store)
 
     def show_spike(spike) -> None:
@@ -461,8 +478,7 @@ def main(argv: list[str] | None = None) -> int:
         spike_feed.push(url, spike.champion, spike.text)
 
     power_spikes = PowerSpikes(settings, static, show_spike)
-    vision_reminders = VisionReminders(
-        settings, lambda title, text: spike_feed.push(static.item_icon_url(CONTROL_WARD), title, text))
+    vision_reminders = VisionReminders(settings, remind)
     rank = {"tier": ""}
 
     def read_rank(phase: str, _session=None) -> None:
@@ -634,7 +650,7 @@ def main(argv: list[str] | None = None) -> int:
         for alert in alerts:
             log.info("alert: %s", alert.text)
             overlay.show_alert(alert, settings.alert_duration_ms)
-            sound.play(alert, settings.sound_enabled, settings.sound_volume)
+            alert_sound(alert)
         hwnd = winutil.find_lol_window()
         minimap.on_raw(session, client, now, lol_in_front=bool(hwnd) and winutil.foreground_window() == hwnd)
         if minimap.needs_calibration and settings.minimap_tracking_enabled and not calibration_offered["done"]:

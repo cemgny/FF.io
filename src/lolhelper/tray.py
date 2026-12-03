@@ -8,7 +8,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QAction, QActionGroup, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
-from . import overlay, theme
+from . import overlay, theme, voice
 
 STATUS_TEXT = {
     "waiting": "Feeder.io – Waiting for a game",
@@ -85,6 +85,14 @@ class LolTray(QSystemTrayIcon):
         self.miss_action = QAction("Miss alerts", menu, checkable=True)
         self.dots_action = QAction("Lane status dots", menu, checkable=True)
         self.dots_action.toggled.connect(self._dots_toggled)
+        self.voice_action = QAction("Voice calls", menu, checkable=True)
+        self.voice_action.toggled.connect(lambda on: self._set("voice_calls_enabled", on))
+        self.voice_list_action = QAction("Show voice call list", menu, checkable=True)   # in-game panel only
+        self.voice_list_action.toggled.connect(lambda _on: self._on_change())
+        self.voice_juno_action = QAction("Voice artist: Juno (off: Skye)", menu, checkable=True)
+        self.voice_juno_action.toggled.connect(lambda on: self._voice_chosen("juno" if on else "skye"))
+        self.voice_clip_actions: dict[str, QAction] = {}
+        self.voice_name_actions: dict[str, QAction] = {}
         self.jungler_sound_action = QAction("Jungler spotted sound", menu, checkable=True)
         self.jungler_sound_action.toggled.connect(self._jungler_sound_toggled)
         self.miss_action.toggled.connect(self._miss_toggled)
@@ -134,8 +142,27 @@ class LolTray(QSystemTrayIcon):
             if i:
                 menu.addSeparator()
             for action in actions:
-                menu.addAction(action)
+                if action is not self.voice_list_action:     # the menu has the list as a submenu instead
+                    menu.addAction(action)
         menu.addSeparator()
+        calls_menu = menu.addMenu("Voice call list")       # every spoken call, each with its own switch
+        for group, title in voice.GROUP_TITLES.items():
+            calls_menu.addSection(title)
+            for clip, words in voice.SCRIPT.items():
+                if voice.group_of(clip) != group:
+                    continue
+                action = QAction(words.rstrip("."), calls_menu, checkable=True)
+                action.toggled.connect(lambda on, c=clip: self._voice_clip_toggled(c, on))
+                calls_menu.addAction(action)
+                self.voice_clip_actions[clip] = action
+        voice_menu = menu.addMenu("Voice")
+        voice_group = QActionGroup(voice_menu)
+        for name in voice.VOICES:
+            action = QAction(name.title(), voice_menu, checkable=True)
+            action.setActionGroup(voice_group)
+            action.triggered.connect(lambda _=False, n=name: self._voice_chosen(n))
+            voice_menu.addAction(action)
+            self.voice_name_actions[name] = action
         size_menu = menu.addMenu("Overlay size")
         group = QActionGroup(size_menu)
         group.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
@@ -164,10 +191,13 @@ class LolTray(QSystemTrayIcon):
 
     def sections(self) -> list[tuple[str, list]]:
         """The on/off switches grouped by what they are about: the tray menu and the in-game panel share this."""
+        calls = [("Voice calls", [self.voice_juno_action, *self.voice_clip_actions.values()])]             if self.voice_list_action.isChecked() else []
         return [
             ("Alerts", [self.dragon_action, self.objective_calls_action, self.spikes_action, self.vision_action,
                         self.benchmark_action,
-                        self.miss_action, self.jungler_sound_action, self.sound_action]),
+                        self.miss_action, self.jungler_sound_action, self.sound_action, self.voice_action,
+                        self.voice_list_action]),
+            *calls,
             ("On screen", [self.objectives_action, self.dots_action, self.lane_action, self.jungle_action,
                            self.route_action, self.route_red_action,
                            self.build_action, self.skill_action, self.jungler_action, self.mirror_action]),
@@ -194,6 +224,12 @@ class LolTray(QSystemTrayIcon):
 
     def sync(self) -> None:
         """Reflect the current state (e.g. after a hotkey toggled something)."""
+        for clip, action in self.voice_clip_actions.items():
+            action.setChecked(clip not in self._settings.voice_off)
+        chosen = self._settings.voice_name if self._settings.voice_name in voice.VOICES else voice.VOICES[0]
+        for name, action in self.voice_name_actions.items():
+            action.setChecked(name == chosen)
+        self.voice_juno_action.setChecked(chosen == "juno")
         for action, value in (
             (self.cursor_action, self._cursor_lock.enabled),
             (self.dragon_action, self._settings.dragon_alerts_enabled),
@@ -209,6 +245,7 @@ class LolTray(QSystemTrayIcon):
             (self.objective_calls_action, self._settings.objective_calls_enabled),
             (self.spikes_action, self._settings.power_spike_alerts_enabled),
             (self.vision_action, self._settings.vision_reminders_enabled),
+            (self.voice_action, self._settings.voice_calls_enabled),
             (self.benchmark_action, self._settings.benchmark_enabled),
             (self.skill_action, self._settings.skill_marker_enabled),
             (self.miss_action, self._settings.miss_alerts_enabled),
@@ -263,6 +300,19 @@ class LolTray(QSystemTrayIcon):
     def _jungler_sound_toggled(self, checked: bool) -> None:
         self._settings.jungler_sound_enabled = checked
         self._on_change()
+
+    def _voice_clip_toggled(self, clip: str, on: bool) -> None:
+        if on == (clip not in self._settings.voice_off):
+            return
+        off = set(self._settings.voice_off) - {clip} if on else set(self._settings.voice_off) | {clip}
+        self._settings.voice_off = sorted(off)
+        self._on_change()
+
+    def _voice_chosen(self, name: str) -> None:
+        if name != self._settings.voice_name:
+            self._settings.voice_name = name
+            self._on_change()
+            self.sync()
 
     def _set(self, field: str, checked: bool) -> None:
         setattr(self._settings, field, checked)
