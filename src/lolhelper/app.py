@@ -525,7 +525,7 @@ def main(argv: list[str] | None = None) -> int:
          panel_target(settings, build_panel, drag_client, persist),
          panel_target(settings, mirror_window, drag_client, persist, "minimap_mirror_bp", "minimap mirror"),
          panel_target(settings, spike_feed, drag_client, persist, "feed_bp", "news feed"),
-         panel_target(settings, skill_marker, drag_client, persist, "skill_marker_bp", "skill marker")],
+         panel_target(settings, skill_marker, drag_client, persist, "skill_arrow_bp", "skill marker")],
         winutil.drag_input,
     )
 
@@ -544,7 +544,7 @@ def main(argv: list[str] | None = None) -> int:
          scale_target("build panel", [build_panel], settings, "build_panel_scale", persist, tick_objectives),
          scale_target("minimap mirror", [mirror_window], settings, "minimap_mirror_scale", persist, tick_objectives),
          scale_target("news feed", [spike_feed], settings, "feed_scale", persist, tick_objectives),
-         scale_target("skill marker", [skill_marker], settings, "skill_marker_scale", persist, tick_objectives),
+         scale_target("skill marker", [skill_marker], settings, "skill_arrow_scale", persist, tick_objectives, step=2),
          scale_target("champion select", [champ_panel], settings, "champ_panel_scale", persist, size_client_panels),
          scale_target("post-game", [postgame_panel], settings, "postgame_panel_scale", persist, size_client_panels)],
         winutil.resize_input,

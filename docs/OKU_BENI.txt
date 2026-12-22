@@ -49,8 +49,9 @@ Oyun içi
   - NEXT ITEMS paneli: karşı takımın itemlarına göre öneri (Ctrl+Alt+B aç/kapa). İlk itemin altında ara
     itemler ve kaç altın kaldığı ("850g to go · buy Pickaxe"); altın yetince "Buy now".
     Bitmiş bir bot alana kadar hangi botun alınacağı da listede durur.
-  - Skill sırası: seviye atlayınca verilecek yeteneğin etrafında altın çerçeve. İlk seferde hizala: Shift
-    basılıyken fareyi yetenek çubuğuna getir, çıkan dört hücreyi Q W E R'nin üstüne sürükle.
+  - Skill sırası: seviye atlayınca verilecek yeteneğin üzerinde parlak bir ok çıkar. Oyunun HUD ölçeği 100
+    ise kendiliğinden oturur; değilse Shift basılıyken fareyi yetenek çubuğuna getir, çıkan dört hücreyi
+    Q W E R'nin üstüne sürükle, Shift + sağ tık sürükle ile boyutla.
   - Sol üst akış: rakibin tamamladığı büyük itemler ve 6/11/16 seviyeleri (görselle), objektiften önce
     kontrol wardı hatırlatması. Shift ile taşınır / boyutlanır.
 

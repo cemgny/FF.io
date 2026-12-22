@@ -78,9 +78,10 @@ class Settings:
     feed_bp: list[int] = field(default_factory=list)   # the top-left news feed (power spikes, vision reminders)
     feed_scale: int = 100
     vision_reminders_enabled: bool = True   # "Dragon in 1:15 · no control ward"
-    skill_marker_enabled: bool = True       # a frame around the ability to level next
-    skill_marker_bp: list[int] = field(default_factory=list)   # top-left of the four-ability strip
-    skill_marker_scale: int = 100
+    skill_marker_enabled: bool = True       # an arrow over the ability to level next
+    # (new names in 0.3.3: the old frame had other proportions, a place and size saved for it would not fit)
+    skill_arrow_bp: list[int] = field(default_factory=list)   # top-left of the arrow + four-ability strip
+    skill_arrow_scale: int = 100           # 100 = the game's HUD scale 100
     scout_bp: list[int] = field(default_factory=list)   # the scouting panel's top-left in 1/10000 of the client
     scout_scale: int = 100
     hotkey_scout: str = "ctrl+alt+s"        # close / bring back the scouting panel
@@ -105,7 +106,7 @@ class Settings:
 OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP = 60, 200, 10
 ELEMENT_SCALE_MIN, ELEMENT_SCALE_MAX, ELEMENT_SCALE_STEP = 50, 300, 10
 ELEMENT_SCALES = ("tiles_scale", "lane_hud_scale", "build_panel_scale", "champ_panel_scale", "postgame_panel_scale",
-                  "minimap_mirror_scale", "feed_scale", "skill_marker_scale", "scout_scale")
+                  "minimap_mirror_scale", "feed_scale", "skill_arrow_scale", "scout_scale")
 MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP = 3, 30, 1   # seconds unseen before a MISS call
 
 # Largest sensible value per numeric field.
@@ -120,7 +121,7 @@ _MAXIMUMS: dict[str, float] = {
     "build_panel_bp": 10000,
     "minimap_mirror_bp": 10000,
     "feed_bp": 10000,
-    "skill_marker_bp": 10000,
+    "skill_arrow_bp": 10000,
     "scout_bp": 10000,
     "overlay_scale": OVERLAY_SCALE_MAX,
     "miss_unseen_s": MISS_UNSEEN_MAX,
@@ -156,7 +157,7 @@ _MINIMUMS: dict[str, float] = {
     "build_panel_bp": 0,
     "minimap_mirror_bp": 0,
     "feed_bp": 0,
-    "skill_marker_bp": 0,
+    "skill_arrow_bp": 0,
     "scout_bp": 0,
     "overlay_scale": OVERLAY_SCALE_MIN,
     "vision_fps": 3,   # below ~2 frames/s the jungler tracker cannot confirm a sighting

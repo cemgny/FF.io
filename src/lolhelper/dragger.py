@@ -132,6 +132,7 @@ class ResizeTarget:
     get: Callable[[], int]               # current size in percent
     set: Callable[[int], None]           # a step was crossed: apply the new size
     drop: Callable[[], None]             # button released: keep it
+    step: int | None = None              # percent per step, when the usual one is too coarse
 
 
 class ShiftResize:
@@ -169,14 +170,14 @@ class ShiftResize:
             target.drop()
             return
         steps = int((cx - self._x0) / RESIZE_STEP_PX)   # toward zero: a small wobble changes nothing
-        value = max(self._lo, min(self._hi, self._start + steps * self._step))
+        value = max(self._lo, min(self._hi, self._start + steps * (self._active.step or self._step)))
         if value != self._value:
             self._value = value
             self._active.set(value)
 
 
 def scale_target(name: str, widgets: list, settings, field: str, persist: Callable[[], None],
-                 apply: Callable[[], None] | None = None) -> ResizeTarget:
+                 apply: Callable[[], None] | None = None, step: int | None = None) -> ResizeTarget:
     """Resizing any of `widgets` changes the setting `field` (percent); `apply` redraws at the new size."""
 
     def set_value(value: int) -> None:
@@ -185,4 +186,4 @@ def scale_target(name: str, widgets: list, settings, field: str, persist: Callab
             apply()
 
     return ResizeTarget(name, lambda: [r for w in widgets for r in visible_rect(w)],
-                        lambda: getattr(settings, field), set_value, persist)
+                        lambda: getattr(settings, field), set_value, persist, step)

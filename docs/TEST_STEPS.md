@@ -127,10 +127,10 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       sende var, altın = şu anki altınla alınır, gri = henüz değil) ve yanında **"2,150g to go · buy Pickaxe"**;
       altın yetince yeşil **"Buy now · 1,200g"**. Altın arttıkça rakam canlı düşüyor mu, ara item alınca çerçeve
       yeşile dönüyor mu, rakamlar dükkânla aynı mı?
-- [ ] **Skill sırası çerçevesi (yeni, v0.3.0):** seviye atlayıp puan boştayken, verilecek yeteneğin etrafında altın
-      çerçeve + üstünde "▲ Q". **İlk seferde hizala:** Shift basılıyken fareyi yetenek çubuğuna getir → dört kesikli
+- [ ] **Skill sırası oku (v0.3.3):** seviye atlayıp puan boştayken, verilecek yeteneğin üzerinde harfiyle parlak bir
+      ok. HUD ölçeği 100 iken kendiliğinden oturmalı (Q, W, E ve R'nin hepsinde). **Oturmuyorsa:** Shift basılıyken fareyi yetenek çubuğuna getir → dört kesikli
       hücre (Q W E R) görünür; Shift + sol sürükle ile yeteneklerin üstüne oturt, Shift + sağ tık sürükle ile boyutla.
-      Puanı verince çerçeve kalkmalı; sıra op.gg'deki en çok oynanan sırayla aynı mı (şampiyon seçimindeki Q › W › E)?
+      Puanı verince ok kalkmalı; sıra op.gg'deki en çok oynanan sırayla aynı mı (şampiyon seçimindeki Q › W › E)?
       Sırayı bozarsan kalan puanları doğru öneriyor mu? Tepsi / ⚙ → **Skill order marker**.
       Not: istemcide skill sırası "import" diye bir şey yok; sıra build ile birlikte otomatik gelir.
 - [ ] **Görüş hatırlatmaları (yeni, v0.3.0):** objektif çıkmadan ~75 sn önce sol üst akışta kontrol wardı görseliyle

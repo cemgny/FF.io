@@ -1,14 +1,14 @@
-"""Which ability to level next, shown as a frame around it on the game's ability bar.
+"""Which ability to level next, shown as a bright arrow over it on the game's ability bar.
 
 The order is the champion's most played one (op.gg, the same build the panels use); the levels are the player's
-own, from the game's local API. The frame sits over the HUD, so it has to be lined up once: Shift + drag moves the
-four-cell strip, Shift + right-drag sizes it. It is a picture on top of the game: nothing is clicked for you.
+own, from the game's local API. It fits a HUD at scale 100; for another one, Shift + drag moves the four-cell strip
+and Shift + right-drag sizes it. It is a picture on top of the game: nothing is clicked for you.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QPainter, QPen
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
 
 from . import theme
 from .minimap.geometry import Rect
@@ -54,9 +54,12 @@ def next_skill(order, levels, level: int, champion_key: str = "") -> str | None:
     return next((s for s in ("R", *ranked) if _allowed(s, levels, level, champion_key)), None)
 
 
-# ---- the frame on the ability bar --------------------------------------------------------------------------
-CELL, GAP, TAB = 0.0463, 0.0065, 0.42     # cell and gap in client heights; the "level up" tab in cells
-DEFAULT_LEFT, DEFAULT_TOP = -0.21, 0.912  # strip's left from the screen centre, cells' top: in client heights
+# ---- the arrow over the ability bar ------------------------------------------------------------------------
+# Measured on a 1440 px high game at HUD scale 100: abilities are 78 px squares, 88.7 px apart; Q starts 309 px left
+# of the screen's centre and 1267 px down. The HUD is centred and grows with the height, so all are client heights.
+CELL, PITCH = 78 / 1440, 88.7 / 1440
+DEFAULT_LEFT, DEFAULT_TOP = -309 / 1440, 1267 / 1440
+HEAD = 0.95                                # room above the abilities for the arrow, in cells
 
 
 class SkillMarker(OverlayWindow):
@@ -64,27 +67,36 @@ class SkillMarker(OverlayWindow):
         super().__init__()
         self._next: str | None = None
         self._sample = False
-        self._cell, self._gap = 50, 7
-        self.setFixedSize(4 * 50 + 3 * 7, 50 + 21)
+        self._cell, self._pitch = 78.0, 88.7
+        self._resize()
 
     @property
     def next_slot(self) -> str | None:
         return self._next
 
+    @property
+    def head(self) -> int:
+        return round(self._cell * HEAD)
+
+    def _resize(self) -> None:
+        size = (round(3 * self._pitch + self._cell), self.head + round(self._cell))
+        if (self.width(), self.height()) != size:
+            self.setFixedSize(*size)
+
     def place(self, client: Rect, bp: list[int] | None, scale: float = 1.0) -> None:
+        """`scale` follows the game's own HUD scale only: the overlay size must not pull it off the abilities."""
         cl, ct, cr, cb = client
         h = cb - ct
-        cell, gap = max(16, round(h * CELL * scale)), max(1, round(h * GAP * scale))
-        tab = round(cell * TAB)
-        size = (4 * cell + 3 * gap, cell + tab)
-        if (cell, gap) != (self._cell, self._gap) or (self.width(), self.height()) != size:
-            self._cell, self._gap = cell, gap
-            self.setFixedSize(*size)
+        cell, pitch = max(16.0, h * CELL * scale), max(18.0, h * PITCH * scale)
+        if (cell, pitch) != (self._cell, self._pitch):
+            self._cell, self._pitch = cell, pitch
+            self._resize()
+            self.update()
         if isinstance(bp, list) and len(bp) == 2:
             x, y = cl + round(bp[0] * (cr - cl) / 10000), ct + round(bp[1] * h / 10000)
         else:
-            x, y = (cl + cr) // 2 + round(h * DEFAULT_LEFT), ct + round(h * DEFAULT_TOP) - tab
-        x, y = max(cl, min(x, cr - size[0])), max(ct, min(y, cb - size[1]))
+            x, y = (cl + cr) // 2 + round(h * DEFAULT_LEFT), ct + round(h * DEFAULT_TOP) - self.head
+        x, y = max(cl, min(x, cr - self.width())), max(ct, min(y, cb - self.height()))
         if (self.x(), self.y()) != (x, y):
             self.move(x, y)
 
@@ -98,41 +110,58 @@ class SkillMarker(OverlayWindow):
             self.setVisible(visible)
 
     def cell_rect(self, slot: str) -> QRectF:
-        i = SLOTS.index(slot)
-        return QRectF(i * (self._cell + self._gap), self.height() - self._cell, self._cell, self._cell)
+        return QRectF(SLOTS.index(slot) * self._pitch, self.head, self._cell, self._cell)
+
+    def arrow(self, slot: str) -> QPainterPath:
+        """Points down at the middle of the ability; the tip stops just above it."""
+        c, r = self._cell, self.cell_rect(slot)
+        x, tip = r.center().x(), r.top() - c * 0.05
+        top, neck = tip - c * 0.76, tip - c * 0.38
+        path = QPainterPath()
+        path.addPolygon(QPolygonF([QPointF(x + dx * c, y) for dx, y in (
+            (-0.19, top), (0.19, top), (0.19, neck), (0.37, neck), (0, tip), (-0.37, neck), (-0.19, neck))]))
+        path.closeSubpath()
+        return path
+
+    def _paint_arrow(self, p: QPainter, slot: str) -> None:
+        c, path = self._cell, self.arrow(slot)
+        box = path.boundingRect()
+
+        def outline(color, width):
+            p.strokePath(path, QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+                                    Qt.PenJoinStyle.RoundJoin))
+
+        for width, alpha in ((0.24, 45), (0.17, 75), (0.11, 130)):        # the glow
+            outline(theme.with_alpha(theme.GOLD_BRIGHT, alpha), c * width)
+        outline(theme.with_alpha(theme.INK, 235), max(3.0, c * 0.07))     # keeps it readable on a bright map
+        fill = QLinearGradient(box.topLeft(), box.bottomLeft())
+        fill.setColorAt(0.0, QColor(255, 252, 228))
+        fill.setColorAt(0.55, QColor(255, 222, 110))
+        fill.setColorAt(1.0, QColor(255, 186, 40))
+        p.fillPath(path, fill)
+        p.setPen(theme.INK)
+        p.setFont(theme.ui_font(max(8, c * 0.32)))
+        p.drawText(QRectF(box.left(), box.top() + c * 0.02, box.width(), c * 0.46), Qt.AlignmentFlag.AlignCenter, slot)
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        cell = self._cell
-        for slot in SLOTS:
-            r = self.cell_rect(slot)
-            if slot == self._next:
-                for width, alpha in ((cell * 0.16, 70), (cell * 0.09, 140)):       # a soft glow, then the frame
-                    p.setPen(QPen(theme.with_alpha(theme.GOLD, alpha), width))
-                    p.setBrush(Qt.BrushStyle.NoBrush)
-                    p.drawRoundedRect(r.adjusted(width / 2, width / 2, -width / 2, -width / 2), 3, 3)
-                p.setPen(QPen(theme.GOLD_BRIGHT, max(2.0, cell * 0.05)))
-                p.drawRoundedRect(r.adjusted(1.5, 1.5, -1.5, -1.5), 3, 3)
-                tab = QRectF(r.left(), 0, r.width(), self.height() - cell - 2)
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(theme.with_alpha(theme.INK, 225))
-                p.drawPath(theme.rounded(tab, 3))
-                p.setPen(theme.GOLD_BRIGHT)
-                p.setFont(theme.ui_font(max(8, tab.height() * 0.62)))
-                p.drawText(tab, Qt.AlignmentFlag.AlignCenter, f"▲ {slot}")
-            elif self._sample:
-                p.setPen(QPen(theme.with_alpha(theme.TEXT, 150), 1, Qt.PenStyle.DashLine))
+        if self._sample:
+            for slot in SLOTS:
+                r = self.cell_rect(slot)
+                p.setPen(QPen(theme.with_alpha(theme.GOLD_BRIGHT, 220), 1.5, Qt.PenStyle.DashLine))
                 p.setBrush(theme.with_alpha(theme.INK, 60))
-                p.drawRect(r.adjusted(0.5, 0.5, -0.5, -0.5))
+                p.drawRect(r.adjusted(1, 1, -1, -1))
                 p.setPen(theme.with_alpha(theme.TEXT, 210))
-                p.setFont(theme.ui_font(max(8, cell * 0.36)))
+                p.setFont(theme.ui_font(max(8, self._cell * 0.36)))
                 p.drawText(r, Qt.AlignmentFlag.AlignCenter, slot)
+        if self._next is not None:
+            self._paint_arrow(p, self._next)
         p.end()
 
 
 class SkillController:
-    """Shows the frame while there is a point to spend."""
+    """Shows the arrow while there is a point to spend."""
 
     def __init__(self, settings, marker):
         self._s, self._marker = settings, marker
@@ -145,7 +174,7 @@ class SkillController:
         if not on:
             self._marker.set_state(None)
             return None
-        self._marker.place(client, self._s.skill_marker_bp, self._s.overlay_scale / 100 * self._s.skill_marker_scale / 100)
+        self._marker.place(client, self._s.skill_arrow_bp, self._s.skill_arrow_scale / 100)
         slot = None
         if order and not me.is_dead:
             slot = next_skill(order, snap.ability_levels, snap.my_level or me.level, me.champion_key)
