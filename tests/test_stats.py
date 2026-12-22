@@ -150,3 +150,11 @@ def test_matchup_win_rate_from_the_champions_own_counters(tmp_path):
     row = max(data["counters"], key=lambda c: c["play"])
     assert s.matchup_win_rate(64, "JUNGLE", row["champion_id"]) == pytest.approx(row["win"] / row["play"])
     assert s.matchup_win_rate(64, "JUNGLE", 99999) is None
+
+
+def test_role_rates_of_a_whole_team_take_one_request(tmp_path):
+    s = svc(tmp_path)
+    rates = s.role_rates([64, 59, 999999])
+    assert set(rates) <= {64, 59} and max(rates[64], key=rates[64].get) == "JUNGLE" == s.main_position(64)
+    assert len(s._fetch.calls) == 1
+    assert svc(tmp_path / "x", offline=True).role_rates([64]) == {}

@@ -81,12 +81,15 @@ class Settings:
     skill_marker_enabled: bool = True       # a frame around the ability to level next
     skill_marker_bp: list[int] = field(default_factory=list)   # top-left of the four-ability strip
     skill_marker_scale: int = 100
+    scout_bp: list[int] = field(default_factory=list)   # the scouting panel's top-left in 1/10000 of the client
+    scout_scale: int = 100
+    hotkey_scout: str = "ctrl+alt+s"        # close / bring back the scouting panel
     update_repo: str = "cemgny/FF.io"                   # "owner/name" on GitHub: where new versions are published ("" = no checks)
     hints_seen: int = 0               # one bit per intro hint that was already shown (0 shows them all again)
     hide_from_capture: bool = False
     ai_review_enabled: bool = False        # after a game, ask the signed-in Claude Code for the one thing to fix
     ai_plan_enabled: bool = False          # in champion select, once the picks are in, ask Claude for a game plan
-    scout_enabled: bool = True             # loading screen: every player's rank, win rate and streak
+    scout_enabled: bool = True             # every player's rank, win rate and streak, from the loading screen on
     ai_review_language: str = "Turkish"    # the language Claude writes in ("" or "English": English)
     ai_review_model: str = "claude-opus-5-5"   # passed to `claude --model` ("" = that account's default)
     postgame_report_enabled: bool = True   # summary panel + saved page after each game   # True: screen shares / screenshots skip the overlays (the minimap marks always)
@@ -102,7 +105,7 @@ class Settings:
 OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP = 60, 200, 10
 ELEMENT_SCALE_MIN, ELEMENT_SCALE_MAX, ELEMENT_SCALE_STEP = 50, 300, 10
 ELEMENT_SCALES = ("tiles_scale", "lane_hud_scale", "build_panel_scale", "champ_panel_scale", "postgame_panel_scale",
-                  "minimap_mirror_scale", "feed_scale", "skill_marker_scale")
+                  "minimap_mirror_scale", "feed_scale", "skill_marker_scale", "scout_scale")
 MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP = 3, 30, 1   # seconds unseen before a MISS call
 
 # Largest sensible value per numeric field.
@@ -111,12 +114,14 @@ _MAXIMUMS: dict[str, float] = {
     "minimap_rect_bp": 10000,
     "jungler_unknown_fraction": 1.0,
     "sound_volume": 100,
+    "voice_volume": 100,
     "objective_tiles_pos": 20000,
     "objective_tile_px": 128,
     "build_panel_bp": 10000,
     "minimap_mirror_bp": 10000,
     "feed_bp": 10000,
     "skill_marker_bp": 10000,
+    "scout_bp": 10000,
     "overlay_scale": OVERLAY_SCALE_MAX,
     "miss_unseen_s": MISS_UNSEEN_MAX,
     "dragon_countdown_from": 60,
@@ -136,6 +141,7 @@ _MINIMUMS: dict[str, float] = {
     "minimap_rect_bp": 0,
     "rune_page_id": 0,
     "sound_volume": 0,
+    "voice_volume": 0,
     "objective_tiles_pos": -20000,
     "objective_tile_px": 0,
     "grubs_spawn_s": 1,
@@ -151,6 +157,7 @@ _MINIMUMS: dict[str, float] = {
     "minimap_mirror_bp": 0,
     "feed_bp": 0,
     "skill_marker_bp": 0,
+    "scout_bp": 0,
     "overlay_scale": OVERLAY_SCALE_MIN,
     "vision_fps": 3,   # below ~2 frames/s the jungler tracker cannot confirm a sighting
     "jungler_speed": 100,

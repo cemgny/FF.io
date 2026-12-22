@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 RULES_FILE = Path(__file__).resolve().parents[1] / "assets" / "build_rules.json"
-MAX_SUGGESTIONS = 3
+MAX_SUGGESTIONS = 3       # items; the boots come on top of these until a finished pair is owned
+NO_BOOTS = frozenset({69})   # Cassiopeia cannot buy them
 
 
 @dataclass(frozen=True)
@@ -73,18 +74,30 @@ def my_class(static, champion_id: int) -> str:
     return "ap" if magic > attack else "ad"
 
 
+def finished_boots(item: int, static) -> bool:
+    """A pair that was built from something: plain Boots and Slightly Magical Footwear still get upgraded."""
+    return "Boots" in static.item_tags(item) and bool(static.item_components(item))
+
+
 def suggest(my_champion_id: int, base, owned, enemies, static, rules: dict) -> list[Suggestion]:
     owned_set = set(owned)
-    planned = set(base.core) if base else set()   # the core items still to buy count as owned for the shop's locks
+    core_boots = [i for i in (base.core if base else ()) if "Boots" in static.item_tags(i)]
+    core = [i for i in (base.core if base else ()) if i not in core_boots]
+    planned = set(core)   # the core items still to buy count as owned for the shop's locks
     locks = getattr(static, "item_conflicts", None)
     groups = {name: set(items) for name, items in rules.get("groups", {}).items()}
     taken_groups = {g for g, items in groups.items() if items & owned_set}
     chosen: list[Suggestion] = []
+    plain_boots = {i for i in owned_set if "Boots" in static.item_tags(i) and not finished_boots(i, static)}
+    needs_boots = my_champion_id not in NO_BOOTS and not any(finished_boots(i, static) for i in owned_set)
 
     def usable(item: int) -> bool:
         if item in owned_set or not static.item_purchasable(item) or any(s.item_id == item for s in chosen):
             return False
-        if locks is not None and locks(item, owned_set | {s.item_id for s in chosen} | (planned - {item})):
+        kept = owned_set - set(static.item_components(item))   # its own components turn into it
+        if "Boots" in static.item_tags(item):
+            kept -= plain_boots
+        if locks is not None and locks(item, kept | {s.item_id for s in chosen} | (planned - {item})):
             return False   # the shop would lock it next to what is owned, picked or planned
         group = next((g for g, items in groups.items() if item in items), None)
         return group is None or (group not in taken_groups and not any(s.item_id in groups[group] for s in chosen))
@@ -98,7 +111,6 @@ def suggest(my_champion_id: int, base, owned, enemies, static, rules: dict) -> l
 
     cls = my_class(static, my_champion_id)
     items = rules["items"]
-    has_boots = any("Boots" in static.item_tags(i) for i in owned_set)
     prof = enemy_profile(enemies, static, rules)
     boots: Suggestion | None = None
 
@@ -120,12 +132,14 @@ def suggest(my_champion_id: int, base, owned, enemies, static, rules: dict) -> l
         if prof.hard_cc >= rules["hard_cc_count"]:
             boots = Suggestion(items["boots_mr"], f"{prof.hard_cc} hard-CC enemies (tenacity)")
 
-    if boots is not None and not has_boots and usable(boots.item_id):
-        chosen.insert(min(1, len(chosen)), boots)
-
     core_reason = f"Core build ({round(base.win_rate * 100, 1)}% WR)" if base else "Core build"
-    for item in (base.core if base else ()):
+    for item in core:
         add_first([item], core_reason)
-    if base and not has_boots and not any("Boots" in static.item_tags(s.item_id) for s in chosen):
-        add_first(base.boots, core_reason)
-    return chosen[:MAX_SUGGESTIONS]
+    del chosen[MAX_SUGGESTIONS:]
+
+    if needs_boots:      # against this enemy team when it leans one way, else the pair this build usually takes
+        usual = [Suggestion(i, "Boots most taken with this build") for i in (*core_boots, *(base.boots if base else ()))]
+        pair = next((b for b in ([boots] if boots else []) + usual if usable(b.item_id)), None)
+        if pair is not None:
+            chosen.insert(min(1, len(chosen)), pair)
+    return chosen

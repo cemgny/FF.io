@@ -90,6 +90,15 @@ class VoiceCalls:
     def available(self) -> list[str]:
         return sorted(c for c in SCRIPT if (self.folder() / f"{c}.wav").exists())
 
+    def sample(self) -> None:
+        """One harmless call at the current volume, for whoever is setting it (repeats are not held back)."""
+        path = self.folder() / "control_ward.wav"
+        if self._s.sound_enabled and path.exists():
+            try:
+                self._play(path, max(0, min(100, self._s.voice_volume)) / 100)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("could not play the sample: %s", exc)
+
     def say(self, clip: str | None) -> bool:
         """Play the clip. True when this call is handled (said, or held back so two calls do not overlap):
         the usual sound must not play either. False: no clip for it, or calls or this call switched off: use the usual sound."""

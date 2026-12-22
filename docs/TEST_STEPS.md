@@ -36,13 +36,13 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       kükremez, kendi çan sesini çalar.
 - [ ] **Overlay taşıma (Shift + sürükle):** oyun içinde **Shift basılıyken** kareleri / noktaları / lane göstergesini
       sol tıkla tutup sürükle → grup birlikte taşınır, bırakınca yeri kaydedilir. Build paneli de aynı şekilde.
-      (Yedek yol: Tepsi → **Move objective timers** → sürükle veya ok tuşları, Enter ile kilitle.)
-- [ ] **Oyun içi ayarlar (⚙, yeni):** objektif karelerinin solundaki çark ikonuna tıkla → AYARLAR paneli yukarı açılır;
+      (Yedek yol: Tepsi → On screen → **Move objective timers** → sürükle veya ok tuşları, Enter ile kilitle.)
+- [ ] **Oyun içi ayarlar (⚙, yeni):** objektif karelerinin solundaki çark ikonuna tıkla → ayar paneli yukarı açılır; solda kategoriler var,
       bir satıra tıklayınca o özellik açılır/kapanır (tepsi menüsüyle aynı anda güncellenir); çarka tekrar ya da
       panel dışına tıklayınca kapanır. Alt-tab gerekmez.
-- [ ] **Overlay boyutu (yeni):** ⚙ panelinin altındaki **Overlay size − / +** ile %60–200 arası (10'ar); kareler,
+- [ ] **Overlay boyutu (yeni):** ⚙ → On screen → **Overlay size − / +** ile %60–200 arası (10'ar); kareler,
       noktalar, lane göstergesi, build paneli ve ejderha yazısı birlikte büyür/küçülür. Kareler yukarı doğru büyür,
-      item paneline binmez. Tepside de **Overlay size** alt menüsünde hazır boyutlar var.
+      item paneline binmez. Tepside de On screen → **Overlay size** alt menüsünde hazır boyutlar var.
 - [ ] **Ekran paylaşımı (yeni):** Discord/OBS paylaşımında ve ekran görüntüsünde overlayler görünüyor; sadece
       minimapteki jungler işaretleri görünmez (takip kendi çizimini okumasın diye). Ayarlar → **Hide from screen
       capture** açılınca hepsi paylaşımdan gizlenir.
@@ -50,7 +50,7 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       geri sayıyor; 8:00'de böcek karesi "UP"; böceklerden sonra Herald, sonra Baron.
 - [ ] **Düşman durum noktaları (yeni):** karelerin hemen sağında **TOP · JNG · MID · BOT · SUP**, her birinin altında
       bir nokta — 🟢 kendi lane'inde (jungler: son 5 sn içinde görüldü), 🟠 MISS (5 sn görünmedi / lane'den çıktı),
-      🔴 ölü, ⚪ gri = henüz bilgi yok. Jungler oynarken de görünmeli. Tepsi → **Lane status dots** ile aç/kapat.
+      🔴 ölü, ⚪ gri = henüz bilgi yok. Jungler oynarken de görünmeli. Tepsi → On screen → **Lane status dots** ile aç/kapat.
       (Botlara karşı özel oyunda pozisyon bilgisi gelirse lane noktaları dolar; gelmezse yalnızca JNG çalışır.)
 - [ ] **Dalga çubukları + GANK (yeni):** TOP/MID/BOT noktalarının altında ince çubuk: sol = bizim kule, sağ = onların;
       beyaz çizgi dalgaların buluştuğu yer. Jungler oynarken: düşman dalgası bizim yarıya itilmiş ve o lane'in rakibi
@@ -61,14 +61,14 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
 - [ ] **Jungler takibi:** minimap kalibrasyonu (bir kere): ⚙ → **Calibrate minimap** (ya da Ctrl+Alt+M), kutu
       minimapin üstünde gelir, gerekirse sürükleyerek düzelt, ekrandaki **SAVE**'e bas. Düşman jungler sise girince kırmızı halka
       + "Ns" + büyüyen alan; bir süre sonra "JUNGLER ?". Jungler minimapte **belirince kılıç çekme sesi**
-      (Tepsi → **Jungler spotted sound**).
+      (Tepsi → Sound → **Jungler spotted sound**).
 - [ ] **Lane göstergeleri** (bir lane şampiyonuyla): karelerin **üstünde** "NEXT WAVE m:ss" (cannon dalgasında
       "· CANNON"), "PUSH SAFE / PUSH RISKY / WAVE INCOMING / EVEN WAVE", altın yetince "ITEM …g · <item>", canın
       azalınca / dalga itilmişken "BACK" + sebep. Ölüyken ve üste dönmüşken öneri yok.
 - [ ] **MISS uyarısı:** herhangi bir lane'deki rakip koridordan çıkıp 5 sn görünmeyince (⚙ → **MISS after** ile 3–30 sn) "MID MISSING" (TOP/BOT/SUP)
       + ses — sadece kendi lane'in için değil, hepsi için.
 - [ ] **Build paneli:** Ctrl+Alt+B ile aç/kapat; karşı takımın itemlarına göre önerilen itemler. Item üzerine gelince
-      isim, fiyat ve açıklama. Tepsi → **Move build panel** ile yerini değiştir.
+      isim, fiyat ve açıklama. Tepsi → On screen → **Move build panel** ile yerini değiştir.
 - [ ] **Yerleşim:** kareler, noktalar ve lane göstergesi 16:9, 21:9 ve 32:9'da ekranın içinde ve yetenek çubuğunun
       yanında kalıyor mu? (Farklı çözünürlüğe geçince yeniden yerleşmeli.)
 - [ ] **Maç sonu raporu (yeni):** maç bitip istatistik ekranı gelince ~5–30 sn içinde istemcinin yanında POST-GAME paneli
@@ -96,7 +96,7 @@ Kısayollar: **Ctrl+Alt+L** imleç kilidi · **Ctrl+Alt+D** ejderha uyarıları 
       **Show the intro tips again** hepsini sıfırlar.
 - [ ] **Minimap'te MISS işareti (yeni, v0.2.0):** MISS çağrısı gelen rakibin **son görüldüğü yerde** minimap üzerinde sarı
       **?** (yalnızca sende görünür, oyuna ping gitmez). Rakip yeniden görününce / ölünce / 45 sn sonra kalkmalı.
-      Yer doğru mu? Tepsi → MISS alerts kapalıyken işaret de yok.
+      Yer doğru mu? Tepsi → Alerts → Miss alerts kapalıyken işaret de yok.
 - [ ] **Minimap aynası (yeni, v0.2.0):** Tepsi / ⚙ → **Minimap mirror** aç (varsayılan kapalı; minimap kalibre edilmiş
       olmalı, Ctrl+Alt+M). Oyunda minimap'in canlı kopyası çıkar. **Shift + sol sürükle** ile taşı, **Shift + sağ tık
       sürükle** ile büyüt/küçült. Bak: görüntü akıcı mı (~20 kare/sn), gecikme var mı, jungler çemberi ve sarı **?**
@@ -181,7 +181,7 @@ veriyle doğrulamak için kullanacağım.
    discs 1–7 joined by a dashed line: 1 is the starting buff, 7 the scuttle.
 2. Check that every disc sits on its camp. They were placed from known map coordinates and checked only against
    the map image, not in a game.
-3. Tray → On screen → **Route starts at red buff** flips the order; **Jungle route (first clear)** turns it off.
+3. Tray → Map & jungle → **Route starts at red buff** flips the order; **Jungle route (first clear)** turns it off.
 4. Clear a camp and walk away: its disc disappears and the rest are numbered again, 1 being the next camp.
    This reads your own icon on the minimap (at a camp for 4 seconds, then gone) and has not been tried in a
    game: check that camps are ticked off, and that walking past one does not tick it.
@@ -194,13 +194,17 @@ veriyle doğrulamak için kullanacağım.
 2. The rank targets are round numbers kept by hand, not measured averages. Supports get the item line only.
 3. Tray → Alerts → **10 and 20 minute check** turns it off.
 
-## Loading screen scouting (v0.3.0)
+## Player scouting
 
 1. Start a game. Over the loading screen a panel lists both teams by champion: rank, season win rate and games,
-   a win or loss streak, and how many of the last 10 games were on this champion. It leaves 20 seconds into the game.
+   a win or loss streak, and how many of the last 10 games were on this champion. It stays until you close it.
 2. This reads other players' ranked and match-history pages from the client and has not been tried against a
    live client: check that the rows fill in. Rows that cannot be read stay "Unranked".
-3. Tray → League client → **Loading screen scouting** turns it off.
+3. In the game: Shift + drag moves the panel and the place is kept for the next game; **–** folds it to a bar, a click
+   on the bar unfolds it; **X** closes it for this game; Ctrl+Alt+S brings it back.
+4. The rows are in role order; your row has a gold edge and your opponent's a red one. A "?" after a role means it
+   was worked out from where the champion is usually played: it should go once the game itself has started.
+5. Tray → League client → **Player scouting** turns it off.
 
 ## Claude game plan (v0.3.0, off by default)
 
@@ -215,6 +219,7 @@ veriyle doğrulamak için kullanacağım.
    "Baron is free"; the vision reminders say "Baron, one minute" and "Buy a control ward".
 2. The dragon roar still plays for the dragon timers. "Dragon, one minute" and "Elder, one minute" are off by
    default; switched on, they play together with the roar.
-3. Tray → **Voice call list** has a switch for each of the 20 calls; tray → **Voice** picks Skye or Juno.
-   In the in-game settings panel, **Show voice call list** unfolds the same switches and the voice artist.
-4. Tray → **Voice calls** off: every alert goes back to its usual sound.
+3. Tray → Sound → **Voice calls** has a switch for each of the 20 calls; Sound → **Voice** picks Skye or Juno.
+   The in-game settings panel has the same list under **Voice calls**, the voice artist under **Sound**.
+4. ⚙ → Sound → **Alert volume** / **Voice volume** − / +: each click plays a short sample at the new volume.
+5. Tray → Sound → **Spoken calls** off: every alert goes back to its usual sound.

@@ -1,4 +1,4 @@
-"""In-game settings: a cogwheel left of the objective tiles opens the tray's switches on screen.
+"""In-game settings: a cogwheel left of the objective tiles opens the tray's switches on screen, by category.
 
 The game keeps mouse clicks while it is in front, so clicks are read from the OS mouse state (read-only, like
 the Shift+drag watcher) instead of waiting for Qt events. A Shift+click is a drag, never a click here.
@@ -7,7 +7,7 @@ the Shift+drag watcher) instead of waiting for Qt events. A Shift+click is a dra
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -26,6 +26,7 @@ ON = theme.TEAL
 OFF = QColor(52, 60, 72)
 PANEL_BG = theme.with_alpha(theme.INK, 244)
 GAP = 4
+ONE_COLUMN_MAX = 12   # a category with more switches than this uses two columns
 
 
 def _gear_path(c: QPointF, r: float, teeth: int = 8) -> QPainterPath:
@@ -92,13 +93,17 @@ class Gear(OverlayWindow):
 
 
 class SettingsPanel(OverlayWindow):
+    """Categories down the left, the chosen one's rows on the right: the panel keeps one modest height."""
+
     TITLE = "Settings"
 
     def __init__(self):
         super().__init__()
-        self.items: list[tuple[str, bool | None]] = []   # None: a button row (no switch)
-        self.stepper_texts: list[tuple[str, str]] = []   # (label, value) rows under the switches
-        self.groups: dict[int, str] = {}                 # row index -> heading drawn above that row
+        self.pages: list[str] = []                       # category names, top to bottom
+        self.page = 0                                    # the chosen one
+        self.items: list[tuple[str, bool | None]] = []   # its rows; None: a button row (no switch)
+        self.stepper_texts: list[tuple[str, str]] = []   # its (label, value) rows, under the switches
+        self._rows_max = 1                               # rows of the longest category: the height never jumps
         self._hover: tuple[int, int] | None = None       # screen point of the mouse, for the row highlight
         self._px = 44
         self._resize()
@@ -106,60 +111,64 @@ class SettingsPanel(OverlayWindow):
     def _row_h(self) -> int:
         return max(18, round(self._px * 0.5))
 
-    def _head_h(self) -> int:
-        return max(14, round(self._px * 0.42))
-
     def _title_h(self) -> int:
         return max(18, round(self._px * 0.56))
 
-    def _heads_before(self, i: int) -> int:
-        """How many headings sit above row i (its own included)."""
-        return sum(1 for at in self.groups if at <= i and at < len(self.items))
-
-    def _rows_h(self) -> int:
-        heads = sum(1 for at in self.groups if at < len(self.items))
-        return len(self.items) * self._row_h() + heads * self._head_h()
+    def _nav_w(self) -> int:
+        return max(96, round(self._px * 2.7))
 
     def _resize(self) -> None:
-        w = max(200, round(self._px * 5.0))
-        footer = len(self.stepper_texts) * self._row_h() + 8 if self.stepper_texts else 0
-        self.setFixedSize(w, self._title_h() + self._rows_h() + footer + 12)
+        w = self._nav_w() + max(260, round(self._px * 7.0))
+        self.setFixedSize(w, self._title_h() + max(len(self.pages), self._rows_max) * self._row_h() + 16)
 
     def set_scale(self, tile_px: int) -> None:
         if tile_px != self._px:
             self._px = tile_px
             self._resize()
 
-    def set_items(self, items: list[tuple[str, bool | None]], groups: dict[int, str] | None = None) -> None:
-        groups = dict(groups or {})
-        if items != self.items or groups != self.groups:
-            resize = len(items) != len(self.items) or groups != self.groups
-            self.items, self.groups = list(items), groups
-            if resize:
-                self._resize()
+    @staticmethod
+    def rows_for(items: int, steppers: int = 0) -> int:
+        """How many rows high a category is: a long list of switches is split over two columns."""
+        return (math.ceil(items / 2) if items > ONE_COLUMN_MAX else items) + steppers
+
+    def set_pages(self, pages: list[str], page: int, rows_max: int) -> None:
+        if (pages, page, rows_max) != (self.pages, self.page, self._rows_max):
+            self.pages, self.page, self._rows_max = list(pages), page, rows_max
+            self._resize()
+            self.update()
+
+    def set_items(self, items: list[tuple[str, bool | None]]) -> None:
+        if items != self.items:
+            self.items = list(items)
             self.update()
 
     def set_steppers(self, texts: list[tuple[str, str]]) -> None:
         if texts != self.stepper_texts:
-            resize = len(texts) != len(self.stepper_texts)
             self.stepper_texts = list(texts)
-            if resize:
-                self._resize()
             self.update()
+
+    def page_rect(self, i: int) -> QRectF:
+        return QRectF(4, self._title_h() + 6 + i * self._row_h(), self._nav_w() - 8, self._row_h())
+
+    def page_at(self, x: int, y: int) -> int | None:
+        """Category under a screen point, or None."""
+        local = QPointF(x - self.x(), y - self.y())
+        return next((i for i in range(len(self.pages)) if self.page_rect(i).contains(local)), None)
 
     def set_hover(self, point: tuple[int, int] | None) -> None:
         """Where the mouse is (screen coordinates): the row under it lights up."""
-        before = self._hover_row()
+        before = self._hovered()
         self._hover = point
-        if self._hover_row() != before:
+        if self._hovered() != before:
             self.update()
 
-    def _hover_row(self) -> int | None:
-        return self.row_at(*self._hover) if self._hover is not None else None
+    def _hovered(self) -> tuple[int | None, int | None]:
+        """(category, row) under the mouse."""
+        return (self.page_at(*self._hover), self.row_at(*self._hover)) if self._hover is not None else (None, None)
 
     def _stepper_rect(self, i: int) -> QRectF:
-        top = self._title_h() + 4 + self._rows_h() + 8
-        return QRectF(4, top + i * self._row_h(), self.width() - 8, self._row_h())
+        top = self._title_h() + 6 + (self.rows_for(len(self.items)) + i) * self._row_h()
+        return QRectF(self._nav_w() + 4, top, self.width() - self._nav_w() - 8, self._row_h())
 
     def stepper_button(self, i: int, sign: int) -> QRectF:
         """The minus (sign -1) or plus (sign +1) button of stepper row i, in panel coordinates."""
@@ -180,8 +189,11 @@ class SettingsPanel(OverlayWindow):
         return None
 
     def row_rect(self, i: int) -> QRectF:
-        top = self._title_h() + 4 + i * self._row_h() + self._heads_before(i) * self._head_h()
-        return QRectF(4, top, self.width() - 8, self._row_h())
+        per_column = self.rows_for(len(self.items))
+        column, row = divmod(i, per_column)
+        columns = 2 if len(self.items) > ONE_COLUMN_MAX else 1
+        w = (self.width() - self._nav_w() - 8) / columns
+        return QRectF(self._nav_w() + 4 + column * w, self._title_h() + 6 + row * self._row_h(), w, self._row_h())
 
     def row_at(self, x: int, y: int) -> int | None:
         """Row index under a screen point, or None."""
@@ -207,15 +219,21 @@ class SettingsPanel(OverlayWindow):
         p.setPen(GOLD)
         p.drawText(QRectF(left, 3, self.width() - 2 * left, self._title_h()), Qt.AlignmentFlag.AlignVCenter, self.TITLE)
         label_font = theme.ui_font(self._px * 0.27, QFont.Weight.Medium)
-        head_font = theme.num_font(self._px * 0.21, QFont.Weight.DemiBold, spacing=1.0)
-        hover = self._hover_row()
+        hover_page, hover = self._hovered()
+        p.setPen(QPen(theme.HAIRLINE, 1))
+        p.drawLine(QPointF(self._nav_w(), self._title_h() + 6), QPointF(self._nav_w(), self.height() - 10))
+        for i, name in enumerate(self.pages):
+            r, chosen = self.page_rect(i), i == self.page
+            if chosen or i == hover_page:
+                p.fillPath(theme.rounded(r.adjusted(2, 1, -2, -1), 4),
+                           theme.with_alpha(theme.SURFACE_HI, 230 if chosen else 120))
+            if chosen:
+                p.fillRect(QRectF(r.left() + 2, r.top() + 4, 2, r.height() - 8), GOLD)
+            p.setFont(label_font)
+            p.setPen(GOLD_BRIGHT if chosen else TEXT if i == hover_page else MUTED)
+            p.drawText(r.adjusted(left - 2, 0, -4, 0), Qt.AlignmentFlag.AlignVCenter, name)
         for i, (label, on) in enumerate(self.items):
             r = self.row_rect(i)
-            if i in self.groups:
-                p.setFont(head_font)
-                p.setPen(theme.FAINT)
-                p.drawText(QRectF(left, r.top() - self._head_h() + 3, r.width(), self._head_h() - 3),
-                           Qt.AlignmentFlag.AlignVCenter, self.groups[i].upper())
             if i == hover:
                 p.fillPath(theme.rounded(r.adjusted(2, 1, -2, -1), 4), theme.with_alpha(theme.SURFACE_HI, 150))
             p.setFont(label_font)
@@ -238,10 +256,6 @@ class SettingsPanel(OverlayWindow):
             room = r.adjusted(left - 4, 0, -(pill.width() + 16), 0)
             p.drawText(room, Qt.AlignmentFlag.AlignVCenter,
                        p.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, int(room.width())))
-        if self.stepper_texts:
-            first = self._stepper_rect(0)
-            p.setPen(QPen(theme.HAIRLINE, 1))
-            p.drawLine(QPointF(first.left() + 6, first.top() - 4), QPointF(first.right() - 6, first.top() - 4))
         for i, (label, value) in enumerate(self.stepper_texts):
             f = self._stepper_rect(i)
             p.setFont(label_font)
@@ -265,16 +279,17 @@ class SettingsPanel(OverlayWindow):
 
 
 class QuickSettings:
-    """Shows the gear while a game is in front; a click on it opens the panel, a click on a row flips that switch
-    (the tray's own action, so both stay in step), a click anywhere else closes the panel."""
+    """Shows the gear while a game is in front; a click on it opens the panel, a click on a category shows its rows,
+    a click on a row flips that switch (the tray's own action, so both stay in step), a click anywhere else closes
+    the panel. It opens again on the category it was closed on."""
 
-    def __init__(self, gear: Gear, panel: SettingsPanel, actions: Callable[[], list],
-                 read_input: Callable[[], tuple[bool, bool, tuple[int, int]]], steppers: Sequence[Stepper] = (),
-                 groups: Callable[[], dict[int, str]] | None = None):
+    def __init__(self, gear: Gear, panel: SettingsPanel, sections: Callable[[], list[tuple[str, list]]],
+                 read_input: Callable[[], tuple[bool, bool, tuple[int, int]]],
+                 steppers: Mapping[str, Sequence[Stepper]] | None = None):
         self._gear, self._panel = gear, panel
-        self._groups = groups   # headings between the switches (row index -> title), e.g. the tray's sections
-        self._steppers = list(steppers)
-        self._actions = actions
+        self._sections = sections            # (category, its actions), e.g. the tray's
+        self._steppers = dict(steppers or {})   # category -> its number rows
+        self._page = 0
         self._read = read_input
         self._was_down = False
         self._active = False
@@ -311,9 +326,14 @@ class QuickSettings:
         return l, min(t, self._row_top), r, b
 
     def _refresh(self) -> None:
-        self._panel.set_items([(a.text(), a.isChecked() if a.isCheckable() else None) for a in self._actions()],
-                              self._groups() if self._groups else None)
-        self._panel.set_steppers([(st.label, st.text()) for st in self._steppers])
+        sections = self._sections()
+        rows = [self._panel.rows_for(len(actions), len(self._steppers.get(title, ()))) for title, actions in sections]
+        self._panel.set_pages([title for title, _ in sections], self._page, max(rows))
+        self._panel.set_items([(a.text(), a.isChecked() if a.isCheckable() else None) for a in sections[self._page][1]])
+        self._panel.set_steppers([(st.label, st.text()) for st in self._page_steppers()])
+
+    def _page_steppers(self) -> Sequence[Stepper]:
+        return self._steppers.get(self._sections()[self._page][0], ())
 
     def _open(self) -> None:
         self._refresh()
@@ -340,9 +360,14 @@ class QuickSettings:
             return
         if not self.is_open:
             return
+        page = self._panel.page_at(x, y)
+        if page is not None:
+            self._page = page
+            self._refresh()
+            return
         hit = self._panel.stepper_at(x, y)
         if hit is not None:
-            st = self._steppers[hit[0]]
+            st = self._page_steppers()[hit[0]]
             now = st.get()
             new = max(st.low, min(st.high, now + hit[1] * st.step))
             if new != now:
@@ -351,7 +376,7 @@ class QuickSettings:
             return
         row = self._panel.row_at(x, y)
         if row is not None:
-            actions = self._actions()
+            actions = self._sections()[self._page][1]
             if row < len(actions):
                 action = actions[row]
                 action.trigger()

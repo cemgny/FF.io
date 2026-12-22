@@ -40,7 +40,7 @@ def make(qtbot):
     qtbot.addWidget(panel)
     actions = [FakeAction("Dragon alerts", True), FakeAction("Sound", False), FakeAction("Build panel", True)]
     inp = FakeInput()
-    qs = QuickSettings(gear, panel, lambda: actions, inp)
+    qs = QuickSettings(gear, panel, lambda: [("Alerts", actions)], inp)
     qs.place(TILES, PX, CLIENT)
     qs.set_active(True)
     return qs, gear, panel, actions, inp
@@ -162,11 +162,11 @@ def make_sized(qtbot, scale=100, miss=5):
     actions = [FakeAction("Sound", True)]
     state = {"scale": scale, "miss": miss}
     inp = FakeInput()
-    steppers = [
+    steppers = {"Sound": [
         Stepper("Overlay size", lambda: state["scale"], lambda v: state.update(scale=v), 60, 200, 10, "{}%"),
         Stepper("MISS after", lambda: state["miss"], lambda v: state.update(miss=v), 3, 30, 1, "{} s"),
-    ]
-    qs = QuickSettings(gear, panel, lambda: actions, inp, steppers=steppers)
+    ]}
+    qs = QuickSettings(gear, panel, lambda: [("Sound", actions)], inp, steppers=steppers)
     qs.place(TILES, PX, CLIENT)
     qs.set_active(True)
     return qs, gear, panel, state, inp
@@ -217,7 +217,7 @@ def test_a_button_row_runs_its_action_and_closes_the_panel(qtbot):
     calibrate = FakeAction("Calibrate minimap", False, checkable=False)
     actions = [FakeAction("Sound", True), calibrate]
     inp = FakeInput()
-    qs = QuickSettings(gear, panel, lambda: actions, inp)
+    qs = QuickSettings(gear, panel, lambda: [("Alerts", actions)], inp)
     qs.place(TILES, PX, CLIENT)
     qs.set_active(True)
     click(qs, inp, center(gear))
@@ -237,9 +237,9 @@ def test_tray_offers_calibration_in_the_gear_panel(qtbot):
     opened = []
     tray = LolTray(Settings(), Lock(), on_quit=lambda: None, on_change=lambda: None,
                    on_calibrate=lambda: opened.append(1))
-    last = tray.panel_actions()[-1]
-    assert last.text() == "Calibrate minimap" and not last.isCheckable()
-    last.trigger()
+    button = dict(tray.sections())["Map & jungle"][-1]
+    assert button.text() == "Calibrate minimap" and not button.isCheckable()
+    button.trigger()
     assert opened == [1]
 
 
@@ -252,3 +252,66 @@ def test_miss_row_steps_the_miss_time_by_a_second(qtbot):
     for _ in range(5):
         click(qs, inp, (panel.x() + minus.center().x(), panel.y() + minus.center().y()))
     assert state["miss"] == 3                                   # never below 3 s
+
+
+# ---- categories -------------------------------------------------------------------------------------------
+def make_paged(qtbot, long=20):
+    gear, panel = Gear(), SettingsPanel()
+    qtbot.addWidget(gear)
+    qtbot.addWidget(panel)
+    pages = [("Alerts", [FakeAction("Dragon alerts", True), FakeAction("Miss alerts", True)]),
+             ("Voice calls", [FakeAction(f"Call {i}", True) for i in range(long)])]
+    size = {"v": 100}
+    inp = FakeInput()
+    qs = QuickSettings(gear, panel, lambda: pages, inp, steppers={
+        "Alerts": [Stepper("Size", lambda: size["v"], lambda v: size.update(v=v), 60, 200, 10, "{}%")]})
+    qs.place(TILES, PX, CLIENT)
+    qs.set_active(True)
+    return qs, gear, panel, pages, inp
+
+
+def at(panel, rect):
+    return round(panel.x() + rect.center().x()), round(panel.y() + rect.center().y())
+
+
+def test_a_category_shows_only_its_own_rows_and_the_panel_keeps_its_size(qtbot):
+    qs, gear, panel, pages, inp = make_paged(qtbot)
+    click(qs, inp, center(gear))
+    assert panel.pages == ["Alerts", "Voice calls"] and [t for t, _ in panel.items] == ["Dragon alerts", "Miss alerts"]
+    assert panel.stepper_texts == [("Size", "100%")]
+    before = panel.geometry()
+    click(qs, inp, at(panel, panel.page_rect(1)))
+    assert panel.isVisible() and len(panel.items) == 20 and panel.stepper_texts == [] and panel.geometry() == before
+    click(qs, inp, at(panel, panel.row_rect(13)))                       # second column
+    assert pages[1][1][13].triggered == 1 and sum(a.triggered for a in pages[1][1]) == 1
+    click(qs, inp, center(gear))
+    click(qs, inp, center(gear))
+    assert panel.page == 1                                              # opens where it was left
+
+
+def test_every_row_and_category_stays_inside_the_panel(qtbot):
+    for long in (3, 12, 13, 20):
+        qs, gear, panel, pages, inp = make_paged(qtbot, long)
+        for page in (0, 1):
+            click(qs, inp, center(gear)) if not panel.isVisible() else None
+            click(qs, inp, at(panel, panel.page_rect(page)))
+            rects = [panel.row_rect(i) for i in range(len(panel.items))] + [panel.page_rect(i) for i in range(2)]
+            rects += [panel.stepper_button(i, 1) for i in range(len(panel.stepper_texts))]
+            assert all(0 <= r.left() and r.right() <= panel.width() and r.bottom() <= panel.height() for r in rects)
+            assert not any(a.intersects(b) for i, a in enumerate(rects) for b in rects[i + 1:])
+            panel.grab()
+
+
+def test_the_real_settings_stay_short_and_the_tray_menu_too(qtbot):
+    from lolhelper.config import Settings
+    from lolhelper.tray import LolTray
+
+    class Lock:
+        enabled = False
+
+    tray = LolTray(Settings(), Lock(), on_quit=lambda: None, on_change=lambda: None)
+    actions = [a for _, actions in tray.sections() for a in actions]
+    assert len(actions) == len(set(map(id, actions)))                   # each switch in one category
+    assert max(SettingsPanel.rows_for(len(a), 1) for _, a in tray.sections()) <= 11
+    top = [a for a in tray.contextMenu().actions() if not a.isSeparator()]
+    assert len(top) <= 11 and top[-1].text() == "Quit"

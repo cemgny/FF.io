@@ -270,7 +270,14 @@ def main(argv: list[str] | None = None) -> int:
     postgame_panel.open_report.connect(postgame.open_report)
     lcu_worker.changed.connect(postgame.on_lcu)
     scout_panel = ScoutPanel(static.champion_name)
-    scout = ScoutController(settings, lcu, scout_panel)
+
+    def role_rates(champion_ids):
+        """Where these champions are usually played. Background threads only (it may download stats)."""
+        if not static.version:
+            static.load()
+        return StatsService(cache / "stats", static.version, settings.stats_tier).role_rates(champion_ids)
+
+    scout = ScoutController(settings, lcu, scout_panel, role_rates=role_rates)
     lcu_worker.changed.connect(scout.on_lcu)
 
     def show_plan(plan) -> None:
@@ -393,7 +400,9 @@ def main(argv: list[str] | None = None) -> int:
         power_spikes.tick(session, now, front)
         vision_reminders.tick(session, now, front)
         benchmark.tick(session, now, front)
-        scout_panel.set_scale(scale)
+        scout_panel.set_scale(scale * settings.scout_scale / 100)
+        if session.state == "active":
+            scout.on_snapshot(session.snapshot, static.champion_id_for_key)
         scout.tick(client, front, clock if session.state == "active" else None)
         spike_feed.set_scale(scale * settings.feed_scale / 100)
         base = builds.base_build
@@ -511,7 +520,8 @@ def main(argv: list[str] | None = None) -> int:
 
     gear, settings_panel = Gear(), SettingsPanel()   # in-game settings, left of the objective tiles
     shift_drag = ShiftDrag(
-        [tiles_group_target(settings, tiles_window, [lane_dots, lane_hud, gear], drag_client, persist),
+        [panel_target(settings, scout_panel, drag_client, persist, "scout_bp", "scouting"),
+         tiles_group_target(settings, tiles_window, [lane_dots, lane_hud, gear], drag_client, persist),
          panel_target(settings, build_panel, drag_client, persist),
          panel_target(settings, mirror_window, drag_client, persist, "minimap_mirror_bp", "minimap mirror"),
          panel_target(settings, spike_feed, drag_client, persist, "feed_bp", "news feed"),
@@ -528,7 +538,8 @@ def main(argv: list[str] | None = None) -> int:
 
     size_client_panels()
     shift_resize = ShiftResize(
-        [scale_target("lane HUD", [lane_hud], settings, "lane_hud_scale", persist, tick_objectives),
+        [scale_target("scouting", [scout_panel], settings, "scout_scale", persist, tick_objectives),
+         scale_target("lane HUD", [lane_hud], settings, "lane_hud_scale", persist, tick_objectives),
          scale_target("objective tiles", [tiles_window, lane_dots, gear], settings, "tiles_scale", persist, tick_objectives),
          scale_target("build panel", [build_panel], settings, "build_panel_scale", persist, tick_objectives),
          scale_target("minimap mirror", [mirror_window], settings, "minimap_mirror_scale", persist, tick_objectives),
@@ -553,6 +564,7 @@ def main(argv: list[str] | None = None) -> int:
         "lane": hint_anchor(lane_hud), "build": hint_anchor(build_panel), "gear": hint_anchor(gear),
         "postgame": hint_anchor(postgame_panel), "mirror": hint_anchor(mirror_window),
         "feed": hint_anchor(spike_feed), "skill": hint_anchor(skill_marker),
+        "scout": hint_anchor(scout_panel),
     }, hint_screen, persist)
 
     tray = build_tray(app, settings, cursor_lock, on_quit=quit_app, on_change=persist, on_calibrate=open_calibration,
@@ -568,6 +580,16 @@ def main(argv: list[str] | None = None) -> int:
     def set_miss_time(value: float) -> None:
         settings.miss_unseen_s = float(value)
         persist()
+
+    def set_sound_volume(value: float) -> None:
+        settings.sound_volume = int(value)
+        persist()
+        sound.play_kind("chime", settings.sound_enabled, settings.sound_volume)   # hear what was just set
+
+    def set_voice_volume(value: float) -> None:
+        settings.voice_volume = int(value)
+        persist()
+        voice.sample()
 
     # New versions: only when settings.json names the GitHub repository they are published in
     updater = Updater(settings, VERSION, temp_dir())
@@ -607,12 +629,14 @@ def main(argv: list[str] | None = None) -> int:
     if updater.configured and getattr(sys, "frozen", False):
         QTimer.singleShot(8000, updater.check)
 
-    quick = QuickSettings(gear, settings_panel, tray.panel_actions, winutil.drag_input, steppers=[
-        Stepper("Overlay size", lambda: settings.overlay_scale, set_overlay_scale,
-                OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP, "{}%"),
-        Stepper("MISS after", lambda: settings.miss_unseen_s, set_miss_time,
-                MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP, "{} s"),
-    ], groups=tray.panel_groups)
+    quick = QuickSettings(gear, settings_panel, tray.sections, winutil.drag_input, steppers={
+        "On screen": [Stepper("Overlay size", lambda: settings.overlay_scale, set_overlay_scale,
+                              OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, OVERLAY_SCALE_STEP, "{}%")],
+        "Alerts": [Stepper("MISS after", lambda: settings.miss_unseen_s, set_miss_time,
+                           MISS_UNSEEN_MIN, MISS_UNSEEN_MAX, MISS_UNSEEN_STEP, "{} s")],
+        "Sound": [Stepper("Alert volume", lambda: settings.sound_volume, set_sound_volume, 0, 100, 10, "{}%"),
+                  Stepper("Voice volume", lambda: settings.voice_volume, set_voice_volume, 0, 100, 10, "{}%")],
+    })
     build_panel.finish_requested.connect(lambda: tray.move_build_action.setChecked(False))
 
     def toggle_cursor_lock() -> None:
@@ -633,6 +657,7 @@ def main(argv: list[str] | None = None) -> int:
         (settings.hotkey_dragon, toggle_dragon),
         (settings.hotkey_calibrate, open_calibration),
         (settings.hotkey_build_panel, toggle_build_panel),
+        (settings.hotkey_scout, scout.toggle),
     ):
         if not hotkeys.register(spec, callback):
             tray.showMessage(APP_NAME, f"Hotkey unavailable: {spec}", QSystemTrayIcon.MessageIcon.Warning, 4000)
@@ -686,6 +711,7 @@ def main(argv: list[str] | None = None) -> int:
     drag_timer.timeout.connect(shift_resize.tick)
     objectives_timer.timeout.connect(hints.tick)
     drag_timer.timeout.connect(quick.tick)
+    drag_timer.timeout.connect(lambda: scout.mouse(winutil.drag_input))
     drag_timer.start(DRAG_TICK_MS)
 
     poller.start()

@@ -44,7 +44,8 @@ def ids(sugs):
 def test_early_game_is_base_build(static, rules):
     enemies = [enemy("Soraka"), enemy("Zed"), enemy("Darius")]
     sugs = suggest(64, LEE_BUILD, (), enemies, static, rules)
-    assert ids(sugs) == [6692, 3071, 6333] and all(s.reason.startswith("Core build") for s in sugs)
+    assert ids(sugs) == [6692, 3047, 3071, 6333]                       # the build's boots right after the first item
+    assert all(s.reason.startswith("Core build") for s in sugs if s.item_id != 3047) and "Boots" in sugs[1].reason
 
 
 def test_healers_trigger_anti_heal_for_my_class(static, rules):
@@ -123,3 +124,38 @@ def test_no_suggestion_locked_by_what_i_own(static, rules):
     build = Build(64, "JUNGLE", 0.5, 1000, RUNES, (4, 11), (1101,), (6692, 6673, 6333), (3047,), ())
     sugs = suggest(64, build, owned, [enemy("Zed"), enemy("Darius")], static, rules)
     assert 6673 not in ids(sugs)                        # Shieldbow is Lifeline too: it would be locked
+
+
+# ---- boots --------------------------------------------------------------------------------------------------
+def boots_in(sugs, static):
+    return [s.item_id for s in sugs if "Boots" in static.item_tags(s.item_id)]
+
+
+def test_boots_stay_suggested_until_a_finished_pair_is_owned(static, rules):
+    enemies = [enemy("Zed"), enemy("Darius")]
+    for owned in ((), (1001,), (1001, 6692)):                           # plain Boots are only the first half
+        assert boots_in(suggest(64, LEE_BUILD, owned, enemies, static, rules), static) == [3047]
+    assert boots_in(suggest(64, LEE_BUILD, (3047,), enemies, static, rules), static) == []
+    assert boots_in(suggest(64, LEE_BUILD, (3111,), enemies, static, rules), static) == []
+
+
+def test_plain_boots_do_not_lock_their_own_upgrade(static, rules, monkeypatch):
+    monkeypatch.setattr(static, "item_conflicts",                       # the shop's rule: one pair of boots
+                        lambda item, others: "Boots" in static.item_tags(item)
+                        and any("Boots" in static.item_tags(o) for o in others if o != item))
+    assert boots_in(suggest(64, LEE_BUILD, (1001,), [enemy("Zed")], static, rules), static) == [3047]
+
+
+def test_boots_follow_the_enemy_team(static, rules):
+    magic = [enemy("Ahri", (3165, 3157)), enemy("Lux", (3165, 3157))]
+    sugs = suggest(64, LEE_BUILD, (), magic, static, rules)
+    assert boots_in(sugs, static) == [3111] and "magic" in next(s.reason for s in sugs if s.item_id == 3111)
+
+
+def test_no_boots_for_cassiopeia(static, rules):
+    assert boots_in(suggest(69, LEE_BUILD, (), [enemy("Zed", FULL_AD)], static, rules), static) == []
+
+
+def test_boots_listed_among_the_core_items_are_shown_once(static, rules):
+    build = Build(64, "JUNGLE", 0.5, 1000, RUNES, (4, 11), (1101,), (3006, 6692, 6333), (3006,), ())
+    assert ids(suggest(64, build, (), [enemy("Zed")], static, rules)) == [6692, 3006, 6333]

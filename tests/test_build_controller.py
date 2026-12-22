@@ -77,7 +77,7 @@ def tick(c, raw_game, front=True):
 def test_base_build_early_then_counters_when_enemies_have_items(static):
     c, panel, images, loads = make(static)
     tick(c, game())
-    assert panel.calls[-1] == [6692, 3071, 6333] and loads == ["LeeSin"]
+    assert panel.calls[-1] == [6692, 3047, 3071, 6333] and loads == ["LeeSin"]
     tick(c, game(FULL_AD))
     assert panel.calls[-1][0] in (3033, 6609)
     assert any("3033" in u or "6609" in u for u in images.fetched)
@@ -106,7 +106,7 @@ def test_move_mode_keeps_the_panel_up_even_when_lol_is_not_in_front(static):
     panel.set_move_mode = moves.append
     c.set_move_mode(True, (0, 0, 2000, 1000))
     tick(c, game(), front=False)
-    assert moves == [True] and panel.calls[-1] == [6692, 3071, 6333]
+    assert moves == [True] and panel.calls[-1] == [6692, 3047, 3071, 6333]
     c.set_move_mode(False, (0, 0, 2000, 1000))
     tick(c, game(), front=False)
     assert moves == [True, False] and panel.calls[-1] == []

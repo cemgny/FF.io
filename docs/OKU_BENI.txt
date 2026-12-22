@@ -19,7 +19,7 @@ KURULUM
 
 İLK OYUNDA
 ----------
-- Minimap kalibrasyonu (bir kere): oyunda objektif karelerinin solundaki ⚙ çark → Calibrate minimap
+- Minimap kalibrasyonu (bir kere): oyunda objektif karelerinin solundaki ⚙ çark → Map & jungle → Calibrate minimap
   (ya da Ctrl+Alt+M). Kutu minimapin üstünde hazır gelir; tam oturmazsa minimapin harita alanını
   sürükleyerek çiz, sonra ekrandaki SAVE düğmesine bas.
   Bu olmadan jungler takibi ve MISS / GANK göstergeleri çalışmaz.
@@ -48,6 +48,7 @@ Oyun içi
   - Lane oynarken: sonraki dalga, push / back önerisi, sıradaki item.
   - NEXT ITEMS paneli: karşı takımın itemlarına göre öneri (Ctrl+Alt+B aç/kapa). İlk itemin altında ara
     itemler ve kaç altın kaldığı ("850g to go · buy Pickaxe"); altın yetince "Buy now".
+    Bitmiş bir bot alana kadar hangi botun alınacağı da listede durur.
   - Skill sırası: seviye atlayınca verilecek yeteneğin etrafında altın çerçeve. İlk seferde hizala: Shift
     basılıyken fareyi yetenek çubuğuna getir, çıkan dört hücreyi Q W E R'nin üstüne sürükle.
   - Sol üst akış: rakibin tamamladığı büyük itemler ve 6/11/16 seviyeleri (görselle), objektiften önce
@@ -61,7 +62,7 @@ Maç sonu raporu
     (rakibine göre altın/CS/XP farkı, harita üzerinde öldürme/ölümler, jungler ise gank haritası).
     "↑ All players" ile tablolara dön. Yorumlar şampiyona ve role göre (op.gg ortalamalarıyla kıyas).
   - Raporlar settings.json'un yanındaki reports\ klasöründe saklanır; son rapor: tepsi → Last game report.
-  - Kapatmak için: tepsi → Post-game report.
+  - Kapatmak için: tepsi → League client → Post-game report.
   - Her maç history\ klasörüne kaydedilir. Tepsi → Trends: last 20 games: son 20 maçta tekrar eden
     hatalar ve iyi gidenler, şampiyon bazında özet.
 
@@ -70,7 +71,8 @@ Güncelleme
     tepsi → Install update ile kendini günceller. Boşsa hiçbir yere bakmaz.
 
 Ayarlar (alt-tab gerekmez)
-  - Objektif karelerinin solundaki ⚙ çarka tıkla: tüm özellikleri aç/kapat, Overlay size (boyut) − / +.
+  - Objektif karelerinin solundaki ⚙ çarka tıkla: solda kategoriler, sağda o kategorinin ayarları.
+    Overlay size (boyut) − / + "On screen" altında; ses seviyeleri (Alert / Voice volume) "Sound" altında.
   - Taşımak için: SHIFT basılıyken overlay'i sol tıkla tutup sürükle. Bırakınca yeri kaydedilir.
 
 
@@ -80,6 +82,7 @@ KISAYOLLAR
   Ctrl+Alt+D   ejderha uyarıları aç/kapa
   Ctrl+Alt+M   minimap kalibrasyonu
   Ctrl+Alt+B   build paneli aç/kapa
+  Ctrl+Alt+S   rakip analizi panelini kapat / geri getir
 
 
 SORUN OLURSA
@@ -88,7 +91,7 @@ SORUN OLURSA
 - Jungler takibi / MISS / GANK çalışmıyorsa: oyun açıkken (oyun ekranı öndeyken) Teshis.bat'a çift tıkla;
   açılan feeder-diagnose.log'u ve cache\diagnose_minimap.png'yi gönder.
 - Ayarları sıfırlamak için: programı kapat, yanındaki settings.json'u sil.
-- Ekran paylaşımında overlay'leri gizlemek için: ⚙ → Hide from screen capture.
+- Ekran paylaşımında overlay'leri gizlemek için: ⚙ → System → Hide from screen capture.
 
 CLAUDE İLE MAÇ SONU İNCELEMESİ (isteğe bağlı, varsayılan kapalı)
   - Açmak için: tepsi → League client → Claude review after each game.
@@ -106,7 +109,7 @@ CLAUDE İLE MAÇ SONU İNCELEMESİ (isteğe bağlı, varsayılan kapalı)
 ORMAN ROTASI (minimap'te 1-2-3)
   - Smite'ın varsa oyun başından 3:30'a kadar minimap'te ilk temizlik rotası numaralı çıkar
     (1 = başlangıç buff'ı, 7 = yengeç). En geç 4:30'da kaybolur.
-  - Tepsi → On screen → "Route starts at red buff" ile kırmızıdan başlatırsın;
+  - Tepsi → Map & jungle → "Route starts at red buff" ile kırmızıdan başlatırsın;
     "Jungle route (first clear)" ile kapatırsın.
   - Bu standart tam temizlik sırasıdır; şampiyona özel en hızlı rota değildir.
   - Aldığın kamp rotadan düşer, kalanlar yeniden numaralanır (1 = sıradaki kamp). Bunu minimap'te
@@ -118,11 +121,14 @@ ORMAN ROTASI (minimap'te 1-2-3)
   - Rütbe hedefleri elle yazılmış yuvarlak sayılardır, ölçülmüş ortalama değildir.
   - Kapatmak için: tepsi → Alerts → 10 and 20 minute check.
 
-YÜKLEME EKRANINDA OYUNCU TARAMASI
-  - Yükleme ekranında iki takım şampiyon adıyla listelenir: rütbe, sezon galibiyet oranı,
+OYUNCU TARAMASI (rakip analizi)
+  - Yükleme ekranından itibaren iki takım şampiyon adıyla listelenir: rütbe, sezon galibiyet oranı,
     galibiyet/mağlubiyet serisi ve son 10 maçın kaçının bu şampiyonla olduğu.
-  - Oyun başladıktan 20 saniye sonra kaybolur. Kapatmak için: tepsi → League client →
-    Loading screen scouting.
+  - Oyuncular role göre sıralı (TOP, JNG, MID, BOT, SUP); sen altın, karşındaki rakip kırmızı çizgiyle öne çıkar.
+    "JNG?" gibi soru işaretli rol, şampiyonun en çok oynandığı yere göre tahmindir; oyun başlayınca kesinleşir.
+  - Sen kapatana kadar kalır: X o maç için kapatır, – küçük bir çubuğa indirir (çubuğa tıkla: geri açılır).
+    Ctrl+Alt+S kapatır / geri getirir. Shift + sürükle ile taşınır, yeri kaydedilir.
+  - Tamamen kapatmak için: tepsi → League client → Player scouting.
 
 CLAUDE MAÇ PLANI (isteğe bağlı, varsayılan kapalı)
   - Açmak için: tepsi → League client → Claude game plan in champion select.

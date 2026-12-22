@@ -53,6 +53,16 @@ def test_say_plays_and_holds_back_overlap_and_repeats(tmp_path):
     assert voice.say("top_miss") and len(played) == 3
 
 
+def test_the_sample_plays_at_the_volume_being_set_every_time(tmp_path):
+    voice, played, _ = calls(tmp_path, voice_volume=30)
+    voice.sample()
+    voice.sample()
+    assert played == [("control_ward", 0.3)] * 2
+    voice, played, _ = calls(tmp_path, sound_enabled=False)
+    voice.sample()
+    assert played == []
+
+
 def test_say_falls_back_when_off_or_missing(tmp_path):
     assert not calls(tmp_path)[0].say(None)
     assert not calls(tmp_path, clips=())[0].say("top_miss")
@@ -82,12 +92,9 @@ def test_tray_has_a_switch_per_call_and_a_voice_choice(qtbot):
     tray.voice_clip_actions["dragon_one_minute"].setChecked(True)
     assert s.voice_off == ["elder_one_minute", "top_miss"] and saved
 
-    texts = [a.text() for a in tray.toggle_actions()]
-    assert "Show voice call list" in texts and "Jungler bottom" not in texts
-    tray.voice_list_action.setChecked(True)                                   # the in-game panel unfolds the list
-    texts = [a.text() for a in tray.toggle_actions()]
-    assert "Jungler bottom" in texts and "Voice artist: Juno (off: Skye)" in texts
-    assert "Voice calls" in tray.panel_groups().values()
+    pages = {title: [a.text() for a in actions] for title, actions in tray.sections()}
+    assert len(pages["Voice calls"]) == len(SCRIPT) and "Jungler bottom" in pages["Voice calls"]
+    assert "Voice artist: Juno (off: Skye)" in pages["Sound"]
 
     tray.voice_juno_action.setChecked(True)
     assert s.voice_name == "juno" and tray.voice_name_actions["juno"].isChecked()

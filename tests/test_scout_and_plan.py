@@ -7,8 +7,8 @@ from lolhelper.champselect.panel import ChampSelectPanel
 from lolhelper.champselect.plan import PlanController, ask_plan, facts, locked, parse
 from lolhelper.champselect.session import ChampSelectView, parse_session
 from lolhelper.config import Settings
-from lolhelper.scout import (SHOW_GAME_S, ScoutController, ScoutLine, ScoutPanel, row_text, scout, streak_of,
-                             streak_text, tier_text)
+from lolhelper.scout import (LATE_S, ROLES, ScoutController, ScoutLine, ScoutPanel, live_roles, opponent_of, role_text,
+                             row_text, scout, streak_of, streak_text, tier_text, with_roles)
 
 
 # ---- scouting -------------------------------------------------------------------------------------------
@@ -25,7 +25,7 @@ class Lcu:
         self.calls.append(path)
         if path == "/lol-gameflow/v1/session":
             return 200, {"gameData": {
-                "teamOne": [{"puuid": "e1", "championId": 64}, {"puuid": "e2", "championId": 0}],
+                "teamOne": [{"puuid": "e1", "championId": 64, "selectedPosition": "UTILITY"}, {"puuid": "e2", "championId": 0}],
                 "teamTwo": [{"puuid": "me", "championId": 104}, {"puuid": "a2", "championId": 25}],
                 "playerChampionSelections": [{"puuid": "E2", "championId": 103}]}}
         if path == "/lol-summoner/v1/current-summoner":
@@ -49,6 +49,7 @@ def test_everyone_in_the_loading_game_my_team_first():
     me, mate, enemy, unknown = lines
     assert me.me and me.tier == "Gold II" and (me.wins, me.losses, me.streak, me.champ_games, me.recent) == (60, 40, 3, 3, 4)
     assert enemy.tier == "Master" and enemy.streak == -2 and enemy.champ_games == 1 and not enemy.me
+    assert (enemy.role, enemy.role_sure) == ("SUPPORT", True) and (me.role, me.role_sure) == ("", False)
     assert mate == ScoutLine(True, 25) and unknown.tier == "" and unknown.win_rate is None      # unreadable: blank
 
 
@@ -71,7 +72,7 @@ def make_scout(qtbot, **settings):
     return c, panel, asked
 
 
-def test_the_panel_shows_over_the_loading_screen_and_leaves_as_the_game_begins(qtbot):
+def test_the_panel_shows_from_the_loading_screen_until_the_game_is_over(qtbot):
     c, panel, asked = make_scout(qtbot)
     client = (0, 0, 5120, 1440)
     assert not c.tick(client, True, None) and not asked
@@ -79,13 +80,79 @@ def test_the_panel_shows_over_the_loading_screen_and_leaves_as_the_game_begins(q
     c.on_lcu("InProgress")
     assert asked == [1] and len(panel.lines) == 2                         # read once per game
     assert c.tick(client, True, None) and panel.isVisible()
-    assert abs(panel.x() + panel.width() / 2 - 2560) <= 1 and panel.y() < 200
-    assert c.tick(client, True, SHOW_GAME_S - 1) and not c.tick(client, True, SHOW_GAME_S + 1) and not panel.isVisible()
+    assert panel.x() + panel.width() < 2560 - 400                         # not over the middle of the screen
+    assert c.tick(client, True, 5.0) and c.tick(client, True, 1500.0) and panel.isVisible()
     assert not c.tick(client, False, None) and not c.tick(None, True, None)
     c.on_lcu("EndOfGame")
     assert panel.lines == () and not c.tick(client, True, None)
     c.on_lcu("InProgress")
     assert asked == [1, 1]
+
+
+class Mouse:
+    def __init__(self, c):
+        self.c = c
+
+    def click(self, x, y, shift=False):
+        for down in (False, True, False):
+            self.c.mouse(lambda d=down: (shift, d, (x, y)))
+
+    def press(self, panel, name, **kw):
+        r = panel.button_rect(name).center()
+        self.click(round(panel.x() + r.x()), round(panel.y() + r.y()), **kw)
+
+
+def loading(qtbot, **settings):
+    c, panel, asked = make_scout(qtbot, **settings)
+    c.on_lcu("InProgress")
+    c.tick((0, 0, 2560, 1440), True, None)
+    return c, panel, asked, Mouse(c)
+
+
+def test_x_closes_it_for_this_game_and_the_hotkey_brings_it_back(qtbot):
+    c, panel, _, mouse = loading(qtbot)
+    client = (0, 0, 2560, 1440)
+    mouse.click(panel.x() + 50, panel.y() + 80)                           # a click on the rows does nothing
+    mouse.press(panel, "close", shift=True)                               # Shift + press is a drag
+    assert panel.isVisible()
+    mouse.press(panel, "close")
+    assert not panel.isVisible() and not c.tick(client, True, 60.0)
+    c.on_lcu("Reconnect")                                                 # still the same game
+    c.on_lcu("InProgress")
+    assert not c.tick(client, True, 300.0)
+    c.toggle()
+    assert c.tick(client, True, 300.0) and panel.isVisible()
+    c.toggle()
+    assert not panel.isVisible() and not c.tick(client, True, 301.0)
+    c.on_lcu("EndOfGame")
+    c.on_lcu("InProgress")
+    assert c.tick(client, True, None)                                     # the next game shows it again
+
+
+def test_the_line_folds_it_to_a_bar_and_a_click_on_the_bar_unfolds_it(qtbot):
+    c, panel, _, mouse = loading(qtbot)
+    full = panel.size()
+    mouse.press(panel, "fold")
+    assert panel.folded and panel.isVisible() and panel.height() < 40 and panel.width() < full.width() / 2
+    panel.grab()
+    mouse.click(panel.x() + 20, panel.y() + 10)
+    assert not panel.folded and panel.size() == full
+
+
+def test_it_sits_where_it_was_dragged_and_stays_on_screen(qtbot):
+    c, panel, _, _ = loading(qtbot, scout_bp=[5000, 5000])
+    assert (panel.x(), panel.y()) == (1280, 720)
+    c._s.scout_bp = [9900, 9900]
+    c.tick((0, 0, 2560, 1440), True, None)
+    assert panel.x() + panel.width() <= 2560 and panel.y() + panel.height() <= 1440
+
+
+def test_started_in_the_middle_of_a_game_it_does_not_pop_up(qtbot):
+    c, panel, _ = make_scout(qtbot)
+    c.on_lcu("InProgress")
+    assert not c.tick((0, 0, 2560, 1440), True, LATE_S + 1) and not panel.isVisible()
+    c.toggle()
+    assert c.tick((0, 0, 2560, 1440), True, LATE_S + 2)
 
 
 def test_scouting_can_be_switched_off_and_the_plan_shows_under_the_players(qtbot):
@@ -98,6 +165,70 @@ def test_scouting_can_be_switched_off_and_the_plan_shows_under_the_players(qtbot
     c.set_plan((("Win by", "Scale and teamfight"), ("Early", "Start red, gank bot")))
     assert panel.plan[0] == ("Win by", "Scale and teamfight") and panel.height() > before
     panel.grab()                                                          # paints without error
+
+
+# ---- roles: rows in role order, me against my opponent ----------------------------------------------------
+RATES = {64: {"JUNGLE": 0.95, "TOP": 0.02}, 103: {"MID": 0.97}, 222: {"ADC": 0.98}, 12: {"SUPPORT": 0.96},
+         114: {"TOP": 0.9, "MID": 0.05}}
+ENEMIES = [ScoutLine(False, c) for c in (222, 114, 12, 64, 103)]
+
+
+def test_enemy_roles_are_worked_out_from_where_the_champions_are_played():
+    lines = with_roles([ScoutLine(True, 104, me=True, role="JUNGLE", role_sure=True), *ENEMIES], RATES)
+    enemy = [ln for ln in lines if not ln.ally]
+    assert [ln.role for ln in enemy] == list(ROLES) and [ln.champion_id for ln in enemy] == [114, 64, 103, 222, 12]
+    assert opponent_of(lines).champion_id == 64 and role_text(opponent_of(lines)) == "JNG?" and role_text(lines[0]) == "JNG"
+
+
+def test_a_reported_role_beats_the_usual_one():
+    odd = [ScoutLine(False, 64, role="TOP", role_sure=True), *ENEMIES[:1], *ENEMIES[2:3], *ENEMIES[4:], ENEMIES[1]]
+    by_id = {ln.champion_id: ln.role for ln in with_roles(odd, RATES)}
+    assert by_id[64] == "TOP" and by_id[103] == "MID" and by_id[114] == "JUNGLE"      # what is left over
+    live = with_roles(ENEMIES, RATES, {(False, 64): "MID", (False, 103): "JUNGLE"})
+    assert {ln.champion_id: (ln.role, ln.role_sure) for ln in live}[103] == ("JUNGLE", True)
+
+
+def test_nothing_known_about_roles_leaves_them_blank():
+    lines = with_roles([ScoutLine(True, 104, me=True), *ENEMIES])
+    assert [ln.champion_id for ln in lines] == [104, 222, 114, 12, 64, 103] and not any(ln.role for ln in lines)
+    assert opponent_of(lines) is None and role_text(lines[0]) == ""
+
+
+def test_the_running_game_replaces_the_estimate(qtbot):
+    def player(key, team, position="", smite=False):
+        return SimpleNamespace(champion_key=key, team=team, position=position, has_smite=smite)
+
+    me = player("104", "CHAOS", "JUNGLE")
+    snap = SimpleNamespace(active_player=me, players=(me, player("64", "ORDER", "TOP"), player("114", "ORDER", smite=True),
+                                                      player("nobody", "ORDER", "UTILITY")))
+    ids = lambda key: int(key) if key.isdigit() else None   # noqa: E731
+    assert live_roles(snap, ids) == {(True, 104): "JUNGLE", (False, 64): "TOP", (False, 114): "JUNGLE"}
+    assert live_roles(SimpleNamespace(active_player=None, players=()), ids) == {}
+
+    panel = ScoutPanel(str)
+    qtbot.addWidget(panel)
+    c = ScoutController(Settings(), None, panel, run_async=lambda fn: fn(), role_rates=lambda champions: RATES,
+                        scout_fn=lambda lcu: [ScoutLine(True, 104, me=True, role="JUNGLE", role_sure=True), *ENEMIES])
+    c.on_snapshot(snap, ids)                                              # before the lines are there: nothing
+    c.on_lcu("InProgress")
+    assert opponent_of(panel.lines).champion_id == 64
+    c.on_snapshot(snap, ids)
+    assert opponent_of(panel.lines).champion_id == 114 and opponent_of(panel.lines).role_sure
+    panel.grab()
+    c.on_lcu("EndOfGame")
+    c.on_lcu("InProgress")
+    assert opponent_of(panel.lines).champion_id == 64                     # the last game's positions are forgotten
+
+
+def test_no_role_data_still_shows_the_panel(qtbot):
+    def broken(champions):
+        raise RuntimeError("offline")
+
+    panel = ScoutPanel(str)
+    qtbot.addWidget(panel)
+    c = ScoutController(Settings(), None, panel, run_async=lambda fn: fn(), role_rates=broken, scout_fn=lambda lcu: ENEMIES)
+    c.on_lcu("InProgress")
+    assert len(panel.lines) == 5
 
 
 # ---- game plan ------------------------------------------------------------------------------------------

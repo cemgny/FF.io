@@ -39,6 +39,7 @@ def _icon() -> QIcon:
     return icon
 
 
+VOICE_LIST = "Voice calls"   # the category with a switch per spoken call
 SIZE_PRESETS = (80, 90, 100, 110, 125, 150)   # the gear panel steps through 60-200% in 10s
 
 
@@ -85,13 +86,15 @@ class LolTray(QSystemTrayIcon):
         self.miss_action = QAction("Miss alerts", menu, checkable=True)
         self.dots_action = QAction("Lane status dots", menu, checkable=True)
         self.dots_action.toggled.connect(self._dots_toggled)
-        self.voice_action = QAction("Voice calls", menu, checkable=True)
+        self.voice_action = QAction("Spoken calls", menu, checkable=True)
         self.voice_action.toggled.connect(lambda on: self._set("voice_calls_enabled", on))
-        self.voice_list_action = QAction("Show voice call list", menu, checkable=True)   # in-game panel only
-        self.voice_list_action.toggled.connect(lambda _on: self._on_change())
-        self.voice_juno_action = QAction("Voice artist: Juno (off: Skye)", menu, checkable=True)
+        self.voice_juno_action = QAction("Voice artist: Juno (off: Skye)", menu, checkable=True)   # in-game panel only
         self.voice_juno_action.toggled.connect(lambda on: self._voice_chosen("juno" if on else "skye"))
         self.voice_clip_actions: dict[str, QAction] = {}
+        for clip, words in voice.SCRIPT.items():
+            action = QAction(words.rstrip("."), menu, checkable=True)
+            action.toggled.connect(lambda on, c=clip: self._voice_clip_toggled(c, on))
+            self.voice_clip_actions[clip] = action
         self.voice_name_actions: dict[str, QAction] = {}
         self.jungler_sound_action = QAction("Jungler spotted sound", menu, checkable=True)
         self.jungler_sound_action.toggled.connect(self._jungler_sound_toggled)
@@ -106,7 +109,7 @@ class LolTray(QSystemTrayIcon):
         self.review_action.toggled.connect(lambda on: self._set("ai_review_enabled", on))
         self.plan_action = QAction("Claude game plan in champion select", menu, checkable=True)
         self.plan_action.toggled.connect(lambda on: self._set("ai_plan_enabled", on))
-        self.scout_action = QAction("Loading screen scouting", menu, checkable=True)
+        self.scout_action = QAction("Player scouting", menu, checkable=True)
         self.scout_action.toggled.connect(lambda on: self._set("scout_enabled", on))
         last_report_action = QAction("Last game report", menu)
         if on_last_report is not None:
@@ -138,24 +141,17 @@ class LolTray(QSystemTrayIcon):
         if on_calibrate is not None:
             calibrate_action.triggered.connect(on_calibrate)
         quit_action.triggered.connect(on_quit)
-        for i, (_title, actions) in enumerate(self.sections()):
-            if i:
-                menu.addSeparator()
+        # One submenu per category, so the menu itself stays short
+        submenus: dict[str, QMenu] = {}
+        for title, actions in self.sections():
+            if title == VOICE_LIST:           # grouped, inside the Sound menu
+                continue
+            submenus[title] = menu.addMenu(title.replace("&", "&&"))   # a single & would underline a letter
             for action in actions:
-                if action is not self.voice_list_action:     # the menu has the list as a submenu instead
-                    menu.addAction(action)
-        menu.addSeparator()
-        calls_menu = menu.addMenu("Voice call list")       # every spoken call, each with its own switch
-        for group, title in voice.GROUP_TITLES.items():
-            calls_menu.addSection(title)
-            for clip, words in voice.SCRIPT.items():
-                if voice.group_of(clip) != group:
-                    continue
-                action = QAction(words.rstrip("."), calls_menu, checkable=True)
-                action.toggled.connect(lambda on, c=clip: self._voice_clip_toggled(c, on))
-                calls_menu.addAction(action)
-                self.voice_clip_actions[clip] = action
-        voice_menu = menu.addMenu("Voice")
+                if action is not self.voice_juno_action:     # the Voice submenu picks the artist here
+                    submenus[title].addAction(action)
+        sound_menu = submenus["Sound"]
+        voice_menu = sound_menu.addMenu("Voice")
         voice_group = QActionGroup(voice_menu)
         for name in voice.VOICES:
             action = QAction(name.title(), voice_menu, checkable=True)
@@ -163,7 +159,15 @@ class LolTray(QSystemTrayIcon):
             action.triggered.connect(lambda _=False, n=name: self._voice_chosen(n))
             voice_menu.addAction(action)
             self.voice_name_actions[name] = action
-        size_menu = menu.addMenu("Overlay size")
+        calls_menu = sound_menu.addMenu(VOICE_LIST)       # every spoken call, each with its own switch
+        for group, title in voice.GROUP_TITLES.items():
+            calls_menu.addSection(title)
+            for clip, action in self.voice_clip_actions.items():
+                if voice.group_of(clip) == group:
+                    calls_menu.addAction(action)
+        screen_menu = submenus["On screen"]
+        screen_menu.addSeparator()
+        size_menu = screen_menu.addMenu("Overlay size")
         group = QActionGroup(size_menu)
         group.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
         self.size_actions: list[QAction] = []
@@ -174,13 +178,13 @@ class LolTray(QSystemTrayIcon):
             size_menu.addAction(action)
             self.size_actions.append(action)
         self._size_group = group
+        screen_menu.addAction(self.move_objectives_action)
+        screen_menu.addAction(self.move_build_action)
+        submenus["System"].addSeparator()
+        submenus["System"].addAction(hints_action)
         menu.addSeparator()
         menu.addAction(last_report_action)
         menu.addAction(trends_action)
-        menu.addAction(calibrate_action)
-        menu.addAction(self.move_objectives_action)
-        menu.addAction(self.move_build_action)
-        menu.addAction(hints_action)
         menu.addAction(self.update_action)
         menu.addSeparator()
         menu.addAction(quit_action)
@@ -190,37 +194,24 @@ class LolTray(QSystemTrayIcon):
         self.set_status("waiting")
 
     def sections(self) -> list[tuple[str, list]]:
-        """The on/off switches grouped by what they are about: the tray menu and the in-game panel share this."""
-        calls = [("Voice calls", [self.voice_juno_action, *self.voice_clip_actions.values()])]             if self.voice_list_action.isChecked() else []
+        """What can be set, by category: the tray's submenus and the in-game panel's pages."""
         return [
             ("Alerts", [self.dragon_action, self.objective_calls_action, self.spikes_action, self.vision_action,
-                        self.benchmark_action,
-                        self.miss_action, self.jungler_sound_action, self.sound_action, self.voice_action,
-                        self.voice_list_action]),
-            *calls,
-            ("On screen", [self.objectives_action, self.dots_action, self.lane_action, self.jungle_action,
-                           self.route_action, self.route_red_action,
-                           self.build_action, self.skill_action, self.jungler_action, self.mirror_action]),
+                        self.benchmark_action, self.miss_action]),
+            ("Sound", [self.sound_action, self.jungler_sound_action, self.voice_action, self.voice_juno_action]),
+            (VOICE_LIST, list(self.voice_clip_actions.values())),
+            ("On screen", [self.objectives_action, self.dots_action, self.lane_action, self.build_action,
+                           self.skill_action]),
+            ("Map & jungle", [self.jungler_action, self.mirror_action, self.jungle_action, self.route_action,
+                              self.route_red_action, self.calibrate_action]),
             ("League client", [self.champ_action, self.plan_action, self.scout_action, self.postgame_action,
                                self.review_action]),
             ("System", [self.cursor_action, self.capture_action]),
         ]
 
     def toggle_actions(self) -> list:
-        """The on/off switches, in menu order, for the in-game settings panel (no move modes, no Quit)."""
-        return [action for _title, actions in self.sections() for action in actions]
-
-    def panel_groups(self) -> dict[int, str]:
-        """Row index -> heading for the in-game settings panel."""
-        out, at = {}, 0
-        for title, actions in self.sections():
-            out[at] = title
-            at += len(actions)
-        return out
-
-    def panel_actions(self) -> list:
-        """What the in-game settings panel lists: the switches, then the calibration button."""
-        return [*self.toggle_actions(), self.calibrate_action]
+        """Every on/off switch, in category order."""
+        return [action for _title, actions in self.sections() for action in actions if action.isCheckable()]
 
     def sync(self) -> None:
         """Reflect the current state (e.g. after a hotkey toggled something)."""

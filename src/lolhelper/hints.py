@@ -62,6 +62,9 @@ HINTS = (
     Hint("skill", 9, "Level-up marker",
          "The gold frame shows which ability to level next. Line it up once: hold Shift over the ability bar, then "
          "drag the four cells onto Q W E R and right-drag to size them."),
+    Hint("scout", 10, "Scouting",
+         "Everyone's rank, win rate and streak. It stays until you close it: X puts it away for this game, the "
+         "line folds it to a small bar. Hold Shift and drag to move it."),
 )
 
 

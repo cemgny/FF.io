@@ -225,6 +225,13 @@ class StatsService:
             return None
         return max(positions, key=_role_rate).get("name")
 
+    def role_rates(self, champion_ids) -> dict[int, dict[str, float]]:
+        """{champion: {role: share of its games there}} for all of them at once (one list, asked for once)."""
+        wanted = set(champion_ids)
+        return {c["id"]: {p["name"]: _role_rate(p) for p in c.get("positions") or []
+                          if isinstance(p, dict) and isinstance(p.get("name"), str)}
+                for c in self._champion_list() if isinstance(c, dict) and c.get("id") in wanted}
+
     def role_rate(self, champion_id: int, position: str) -> float:
         for p in self._positions(champion_id):
             if p.get("name") == position:
